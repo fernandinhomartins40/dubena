@@ -529,6 +529,16 @@ php artisan financeiro:conferir       # reconciliação, read-only
 
 ---
 
+### Windows: duas armadilhas de ferramenta
+
+**vitest pelo Git Bash falha ao coletar** ("Cannot read properties of undefined
+(reading 'config')"): o caminho `c:/` minúsculo faz o vitest 4 carregar duas
+cópias de si mesmo. Rode pelo PowerShell em `C:\FuseDev\...` (maiúsculo).
+
+**`composer test:pgsql-rls` sai com 255 no Windows** sem falha nenhuma: o `cmd`
+não entende as aspas simples do `--filter` e lê o `|` como pipe. No CI (Linux)
+funciona; localmente rode o `php artisan test --filter='...'` direto.
+
 ## O que NÃO fazer
 
 - ❌ Rodar `etl:run` sem `--dry-run` num banco com dados criados no sistema novo
@@ -549,8 +559,8 @@ php artisan financeiro:conferir       # reconciliação, read-only
 
 | | |
 |---|---|
-| Testes (backend) | **2103 testes, 0 falhas**, 33 pulados (os de PostgreSQL/RLS) — sqlite, 2026-11-17. Portão Postgres (`composer test:pgsql-rls`): 33/33, 0 pulados |
-| Testes (SPA / apps) | SPA **181**, app do entregador **42**, app do consumidor **44** (vitest) — 2026-11-17. E2E Playwright desktop: 34 passed, 2 skipped |
+| Testes (backend) | **2145 testes, 0 falhas**, 37 pulados (os de PostgreSQL/RLS) — sqlite, 2026-11-21. Portão Postgres (filtro do `composer test:pgsql-rls`): 37/37, 0 pulados |
+| Testes (SPA / apps) | SPA **194**, app do entregador **44**, app do consumidor **44** (vitest) — 2026-11-21. E2E Playwright: desktop 34 passed / 2 skipped; celular (Pixel 7) 29 / 7 |
 | Auditoria PIE | `docs/pie/` — veredito, achados consolidados e pendências (Rodada 3, 2026-11-17) |
 | Invariantes do ETL | **71 OK / 0 falhas** (medido no banco de agosto, que não existe mais) |
 | Endpoints | 609 |

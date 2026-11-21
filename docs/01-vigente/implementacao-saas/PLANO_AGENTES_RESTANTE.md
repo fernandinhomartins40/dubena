@@ -81,6 +81,18 @@ Regras comuns a todos (repetidas no prompt de cada um):
 - Postgres local :55432 é compartilhado: cada agente usa bancos com o próprio prefixo; não alterar a senha de `erp_app`.
 - Relatório final em `docs/pie/rodada4/<AGENTE>.md`.
 
+### Situação em 21/11
+
+| Agente | Estado | Commit |
+|---|---|---|
+| A1 | **concluído** | `f9fd76d8` |
+| A2 | **concluído** | `26fecae5` |
+| A3 | **concluído** | `9e543eac` |
+| B1 | **concluído** | `900ea661` |
+| C1–C4 | aguardando decisões do dono | — |
+
+Verificação conjunta depois da B1: suíte 2145/0, Pg/RLS 37/37 sem skip, SPA 194/194.
+
 ### Onda 1 — lançada em 20/11
 
 | Agente | Escopo | Arquivos que são dele | Não pode tocar |
