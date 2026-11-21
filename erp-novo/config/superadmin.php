@@ -28,4 +28,12 @@ return [
         'plano_padrao' => env('SAAS_PROVISIONAMENTO_PLANO', 'essencial'),
         'trial_dias' => (int) env('SAAS_PROVISIONAMENTO_TRIAL_DIAS', 14),
     ],
+
+    // PIE P2-A-05 — dias em que a assinatura EM ATRASO continua liberando tudo.
+    // Passado o prazo, o job diário (`saas:assinatura:ciclo`) a suspende. É
+    // decisão comercial, por isso fica em configuração e não no código: com 0,
+    // o atraso suspende no dia seguinte.
+    'assinatura' => [
+        'carencia_dias' => (int) env('SAAS_ASSINATURA_CARENCIA_DIAS', 10),
+    ],
 ];

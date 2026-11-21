@@ -21,10 +21,12 @@ class RotasSpaProtegidasTest extends TestCase
      * - '/satelites' hub de satélites (qualquer logado).
      * - '/seguranca' conta do próprio usuário (2FA/sessões).
      * - '*'          página 404, sem dados de domínio e ainda autenticada.
+     * - '/meu-plano' PIE P2-A-05: o que a revenda contratou; o endpoint
+     *                (`GET admin/assinatura`) também não exige permissão.
      *
      * @var list<string>
      */
-    private const SO_AUTENTICADAS = ['/', '/satelites', '/seguranca', '*'];
+    private const SO_AUTENTICADAS = ['/', '/satelites', '/seguranca', '/meu-plano', '*'];
 
     public function test_toda_rota_de_pagina_declara_permissao(): void
     {

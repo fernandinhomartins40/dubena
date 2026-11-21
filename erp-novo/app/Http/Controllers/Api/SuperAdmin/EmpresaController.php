@@ -48,7 +48,7 @@ class EmpresaController extends Controller
     {
         $d = $request->validate([
             'plano_id' => 'required|integer|exists:planos,id',
-            'status' => 'nullable|in:trial,ativa,inadimplente,cancelada',
+            'status' => 'nullable|in:trial,ativa,em_atraso,suspensa,cancelada,inadimplente',
             'inicio' => 'nullable|date',
             'fim' => 'nullable|date|after_or_equal:inicio',
             'trial_ate' => 'nullable|date',
@@ -62,7 +62,7 @@ class EmpresaController extends Controller
     /** PUT /superadmin/empresas/{id}/assinatura/status */
     public function alterarStatus(Request $request, int $id): JsonResponse
     {
-        $d = $request->validate(['status' => 'required|in:trial,ativa,inadimplente,cancelada']);
+        $d = $request->validate(['status' => 'required|in:trial,ativa,em_atraso,suspensa,cancelada,inadimplente']);
         $assinatura = $this->service->alterarStatusAssinatura($id, $d['status']);
 
         abort_if($assinatura === null, 404, 'Empresa sem assinatura.');

@@ -4,6 +4,7 @@ namespace App\Domain\Mobile;
 
 use App\Domain\Monitora\MonitoraService;
 use App\Domain\Saas\CidadeService;
+use App\Domain\Saas\LicencaService;
 use App\Models\Empresa;
 use App\Models\EmpresaConfig;
 use App\Models\Monitora\Cerca;
@@ -26,6 +27,7 @@ class MarketplaceService
     public function __construct(
         private MonitoraService $monitora,
         private CidadeService $cidades,
+        private LicencaService $licenca,
     ) {}
 
     /**
@@ -66,7 +68,12 @@ class MarketplaceService
                             ->where('monitora_cercas.ativo', true);
                     });
             })
-            ->get();
+            ->get()
+            // PIE P2-A-03: aparecer no marketplace é recurso do plano. A adesão
+            // (`app_marketplace_ativo`) é escolha da revenda; o plano é o que
+            // ela comprou — as duas precisam dizer sim.
+            ->filter(fn (Empresa $e) => $this->licenca->permite('marketplace', $e->id))
+            ->values();
 
         // Cercas ativas por empresa (cross-tenant), carregadas de uma vez.
         $cercasPorEmpresa = Cerca::withoutTenant()

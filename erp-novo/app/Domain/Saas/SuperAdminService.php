@@ -9,6 +9,7 @@ use App\Models\Saas\LimiteOverride;
 use App\Models\Saas\Plano;
 use App\Models\Saas\PlanoLimite;
 use App\Models\Saas\RecursoOverride;
+use App\Models\Saas\TenantCompany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -29,6 +30,7 @@ class SuperAdminService
     public function __construct(
         private AuditoriaPlataforma $auditoria,
         private LicencaService $licenca,
+        private CicloDeVidaAssinatura $ciclo,
     ) {}
 
     // ───────────────────────── Empresas (cross-tenant) ─────────────────────────
@@ -91,17 +93,47 @@ class SuperAdminService
     // ───────────────────────── Assinaturas (cross-tenant) ─────────────────────────
 
     /**
-     * Define o plano/assinatura de uma empresa (cria ou atualiza a corrente).
+     * Define o plano/assinatura pela tela da empresa (cria ou atualiza a corrente).
+     *
+     * PIE P2-A-06: a assinatura é do TENANT da empresa. A tela continua sendo a
+     * lista de empresas, mas o contrato gravado vale para a rede inteira — a
+     * filial que abrir amanhã já nasce com o plano. Empresa sem vínculo
+     * aprovado (fora da fronteira SaaS) segue com assinatura própria.
      *
      * @param  array<string,mixed>  $dados  status/inicio/fim/trial_ate
      */
     public function definirAssinatura(int $empresaId, int $planoId, array $dados = []): Assinatura
     {
-        return DB::transaction(function () use ($empresaId, $planoId, $dados) {
+        $tenantId = TenantCompany::query()
+            ->where('empresa_id', $empresaId)
+            ->where('status', TenantCompany::STATUS_APPROVED)
+            ->value('tenant_account_id');
+
+        return $this->gravarAssinatura($empresaId, $tenantId !== null ? (int) $tenantId : null, $planoId, $dados);
+    }
+
+    /**
+     * Define a assinatura de um tenant. `$empresaReferenciaId` é a empresa por
+     * onde o contrato foi feito (fica na trilha e em `assinaturas.empresa_id`).
+     *
+     * @param  array<string,mixed>  $dados  status/inicio/fim/trial_ate
+     */
+    public function definirAssinaturaDoTenant(int $tenantAccountId, int $empresaReferenciaId, int $planoId, array $dados = []): Assinatura
+    {
+        return $this->gravarAssinatura($empresaReferenciaId, $tenantAccountId, $planoId, $dados);
+    }
+
+    /** @param  array<string,mixed>  $dados */
+    private function gravarAssinatura(int $empresaId, ?int $tenantId, int $planoId, array $dados): Assinatura
+    {
+        return DB::transaction(function () use ($empresaId, $tenantId, $planoId, $dados) {
             $empresa = Empresa::query()->findOrFail($empresaId);
             $plano = Plano::query()->findOrFail($planoId);
 
             $assinatura = $this->assinaturaCorrente($empresaId);
+            // Status pedido para uma assinatura que já existe passa pela máquina
+            // de estados (P2-A-05); aqui só se grava plano e datas.
+            $status = isset($dados['status']) ? $this->situacaoPedida((string) $dados['status']) : null;
 
             // F2-04: plano de transição não se atribui pelo painel.
             //
@@ -118,37 +150,96 @@ class SuperAdminService
             }
             $antes = $assinatura ? ['plano_id' => $assinatura->plano_id, 'status' => $assinatura->status] : null;
 
-            $payload = array_merge([
-                'empresa_id' => $empresa->id,
+            $payload = [
+                'tenant_account_id' => $tenantId,
                 'plano_id' => $plano->id,
-                'status' => $dados['status'] ?? Assinatura::STATUS_ATIVA,
                 'inicio' => $dados['inicio'] ?? now()->toDateString(),
                 'fim' => $dados['fim'] ?? null,
                 'trial_ate' => $dados['trial_ate'] ?? null,
-            ], []);
+            ];
 
             if ($assinatura) {
                 $assinatura->forceFill($payload)->save();
             } else {
+                // Contrato novo só nasce em teste ou ativo: os demais estados
+                // são consequência de algo que aconteceu com um contrato.
+                $inicial = $status ?? SituacaoAssinatura::ATIVA;
+                if (! in_array($inicial, [SituacaoAssinatura::TRIAL, SituacaoAssinatura::ATIVA], true)) {
+                    throw ValidationException::withMessages([
+                        'status' => 'Assinatura nova começa em trial ou ativa.',
+                    ]);
+                }
                 // Cria sem depender do tenant ativo (SuperAdmin não tem tenant).
-                $assinatura = Assinatura::withoutTenant()->create($payload);
+                $assinatura = Assinatura::withoutTenant()->create($payload + [
+                    'empresa_id' => $empresa->id,
+                    'status' => $inicial->value,
+                ]);
+                $status = null;
             }
 
+            $this->encerrarConcorrentes($assinatura, $empresaId);
+
             AssinaturaEvento::withoutTenant()->create([
-                'empresa_id' => $empresa->id,
+                'empresa_id' => $assinatura->empresa_id,
                 'assinatura_id' => $assinatura->id,
                 'tipo' => $antes ? 'plano.alterado' : 'criada',
                 'detalhes' => ['antes' => $antes, 'depois' => $payload],
             ]);
 
             $this->auditoria->registrar('assinatura.definida', $empresaId, 'assinaturas', $assinatura->id, $antes, $payload);
-            $this->licenca->invalidar($empresaId);
+            $this->licenca->invalidar();
+
+            if ($status !== null) {
+                $assinatura = $this->ciclo->transicionar($assinatura, $status, 'superadmin');
+            }
 
             return $assinatura->refresh();
         });
     }
 
-    /** Altera o status de uma assinatura (ativa/inadimplente/cancelada). */
+    /**
+     * O contrato gravado substitui os outros que valiam para a mesma empresa.
+     *
+     * Sem isto, a assinatura antiga de uma filial (da época por empresa, ou a
+     * que a migração deixou para decisão humana) continuaria valendo para ela
+     * se tivesse id maior — e cancelar a do tenant faria a antiga voltar a
+     * valer. Substituir é cancelar, nunca apagar: a trilha sobrevive.
+     */
+    private function encerrarConcorrentes(Assinatura $vencedora, int $empresaId): void
+    {
+        $empresas = $vencedora->tenant_account_id !== null
+            ? TenantCompany::query()->where('tenant_account_id', $vencedora->tenant_account_id)
+                ->where('status', TenantCompany::STATUS_APPROVED)->pluck('empresa_id')->all()
+            : [$empresaId];
+
+        $concorrentes = Assinatura::withoutTenant()
+            ->whereKeyNot($vencedora->id)
+            ->where('status', '!=', Assinatura::STATUS_CANCELADA)
+            ->where(fn ($q) => $q
+                ->when($vencedora->tenant_account_id !== null, fn ($t) => $t->where('tenant_account_id', $vencedora->tenant_account_id))
+                ->orWhere(fn ($l) => $l->whereNull('tenant_account_id')->whereIn('empresa_id', $empresas)))
+            ->get();
+
+        foreach ($concorrentes as $antiga) {
+            $antiga->forceFill(['status' => Assinatura::STATUS_CANCELADA])->save();
+            AssinaturaEvento::withoutTenant()->create([
+                'empresa_id' => $antiga->empresa_id,
+                'assinatura_id' => $antiga->id,
+                'tipo' => 'substituida',
+                'detalhes' => ['por' => $vencedora->id],
+            ]);
+        }
+    }
+
+    /** Status vindo da tela: o antigo "inadimplente" agora é atraso com carência. */
+    private function situacaoPedida(string $status): SituacaoAssinatura
+    {
+        return $status === 'inadimplente'
+            ? SituacaoAssinatura::EM_ATRASO
+            : SituacaoAssinatura::from($status);
+    }
+
+    /** Altera a situação da assinatura corrente da empresa pela máquina de estados. */
     public function alterarStatusAssinatura(int $empresaId, string $status): ?Assinatura
     {
         $assinatura = $this->assinaturaCorrente($empresaId);
@@ -156,20 +247,7 @@ class SuperAdminService
             return null;
         }
 
-        $antes = ['status' => $assinatura->status];
-        $assinatura->forceFill(['status' => $status])->save();
-
-        AssinaturaEvento::withoutTenant()->create([
-            'empresa_id' => $empresaId,
-            'assinatura_id' => $assinatura->id,
-            'tipo' => 'status.alterado',
-            'detalhes' => ['de' => $antes['status'], 'para' => $status],
-        ]);
-
-        $this->auditoria->registrar('assinatura.status', $empresaId, 'assinaturas', $assinatura->id, $antes, ['status' => $status]);
-        $this->licenca->invalidar($empresaId);
-
-        return $assinatura->refresh();
+        return $this->ciclo->transicionar($assinatura, $this->situacaoPedida($status), 'superadmin');
     }
 
     // ───────────────────────── Overrides de recurso (cross-tenant) ─────────────────────────
@@ -327,14 +405,8 @@ class SuperAdminService
                 'slug' => $plano->slug, 'recursos' => $validos, 'limites' => $limitesValidos,
             ]);
 
-            // O cache de licença é por EMPRESA, então mudar o plano não o
-            // invalida sozinho: sem isto, editar a grade no painel só teria
-            // efeito depois do TTL, e quem editou concluiria que não funcionou.
-            Assinatura::withoutTenant()
-                ->where('plano_id', $plano->id)
-                ->pluck('empresa_id')
-                ->unique()
-                ->each(fn ($empresaId) => $this->licenca->invalidar((int) $empresaId));
+            // Editar a grade no painel tem de valer na hora, não depois do TTL.
+            $this->licenca->invalidar();
 
             return $plano->refresh()->load('recursos');
         });
@@ -342,29 +414,47 @@ class SuperAdminService
 
     // ───────────────────────── Dashboard (read-only) ─────────────────────────
 
-    /** @return array<string,mixed> visão agregada da plataforma. */
+    /**
+     * Visão agregada da plataforma.
+     *
+     * PIE P2-A-05: "ativa" é o que `vigente()` diz, não o status gravado —
+     * contar por status punha o trial vencido entre os clientes ativos até
+     * alguém mudá-lo à mão. Conta-se CONTRATANTE (tenant; sem tenant, a
+     * empresa): as assinaturas por empresa da transição repetem o mesmo
+     * contrato em cada filial.
+     *
+     * @return array<string,mixed>
+     */
     public function dashboard(): array
     {
+        $correntes = Assinatura::withoutTenant()
+            ->where('status', '!=', Assinatura::STATUS_CANCELADA)
+            ->orderByDesc('id')
+            ->get()
+            ->unique(fn (Assinatura $a) => $a->tenant_account_id !== null ? 't'.$a->tenant_account_id : 'e'.$a->empresa_id);
+
+        $vigentes = $correntes->filter(fn (Assinatura $a) => $a->vigente());
+
         return [
             'empresas_total' => Empresa::query()->count(),
             'empresas_ativas' => Empresa::query()->where('ativo', true)->count(),
-            'assinaturas_ativas' => Assinatura::withoutTenant()->whereIn('status', [Assinatura::STATUS_TRIAL, Assinatura::STATUS_ATIVA])->count(),
-            'assinaturas_inadimplentes' => Assinatura::withoutTenant()->where('status', Assinatura::STATUS_INADIMPLENTE)->count(),
+            'assinaturas_ativas' => $vigentes->count(),
+            'assinaturas_inadimplentes' => $correntes->whereIn('status', [Assinatura::STATUS_EM_ATRASO, Assinatura::STATUS_SUSPENSA])->count(),
+            'assinaturas_em_atraso' => $correntes->where('status', Assinatura::STATUS_EM_ATRASO)->count(),
+            'assinaturas_suspensas' => $correntes->where('status', Assinatura::STATUS_SUSPENSA)->count(),
+            'trials_vencidos' => $correntes->filter(fn (Assinatura $a) => $a->status === Assinatura::STATUS_TRIAL && ! $a->vigente())->count(),
             'planos' => Plano::query()->where('ativo', true)->count(),
-            'por_plano' => Assinatura::withoutTenant()
-                ->whereIn('status', [Assinatura::STATUS_TRIAL, Assinatura::STATUS_ATIVA])
-                ->selectRaw('plano_id, count(*) as total')
-                ->groupBy('plano_id')->pluck('total', 'plano_id'),
+            'por_plano' => $vigentes->countBy('plano_id'),
         ];
     }
 
-    /** Assinatura corrente (trial/ativa) de uma empresa, sem escopo de tenant. */
+    /** Assinatura corrente (não cancelada) que vale para a empresa — a do tenant dela. */
     private function assinaturaCorrente(int $empresaId): ?Assinatura
     {
         return Assinatura::withoutTenant()
             ->with('plano')
-            ->where('empresa_id', $empresaId)
-            ->whereIn('status', [Assinatura::STATUS_TRIAL, Assinatura::STATUS_ATIVA])
+            ->daEmpresa($empresaId)
+            ->where('status', '!=', Assinatura::STATUS_CANCELADA)
             ->orderByDesc('id')
             ->first();
     }

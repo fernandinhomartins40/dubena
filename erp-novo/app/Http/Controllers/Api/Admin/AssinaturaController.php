@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Domain\Saas\LicencaService;
 use App\Domain\Saas\RecursoCatalogo;
+use App\Domain\Saas\SituacaoAssinatura;
 use App\Domain\Tenant\TenantContext;
 use App\Http\Controllers\Controller;
-use App\Models\Saas\Assinatura;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -30,19 +30,28 @@ class AssinaturaController extends Controller
     {
         $empresaId = $this->tenant->requireEmpresaId();
 
-        $assinatura = Assinatura::query()
-            ->with('plano')
-            ->where('empresa_id', $empresaId)
-            ->whereIn('status', [Assinatura::STATUS_TRIAL, Assinatura::STATUS_ATIVA])
-            ->orderByDesc('id')
-            ->first();
+        // PIE P2-A-06/P2-A-05: a assinatura do TENANT (a filial vê o plano da
+        // rede) e em qualquer situação — a revenda em atraso ou suspensa
+        // precisa ver isso aqui, não descobrir por um 402.
+        $assinatura = $this->licenca->assinaturaCorrente($empresaId);
+        $situacao = $assinatura?->situacao();
 
         $efetivos = $this->licenca->recursosEfetivos($empresaId);
 
         return response()->json(['data' => [
             'assinatura' => $assinatura ? [
                 'status' => $assinatura->status,
+                'situacao' => $situacao->rotulo(),
                 'vigente' => $assinatura->vigente(),
+                'somente_leitura' => $situacao->nucleoSomenteLeitura(),
+                'em_atraso_desde' => $assinatura->em_atraso_desde?->toDateString(),
+                'carencia_ate' => $assinatura->fimDaCarencia()?->toDateString(),
+                // A data que importa para a revenda agora, conforme a situação.
+                'vencimento' => match ($situacao) {
+                    SituacaoAssinatura::TRIAL => $assinatura->trial_ate?->toDateString(),
+                    SituacaoAssinatura::EM_ATRASO => $assinatura->fimDaCarencia()?->toDateString(),
+                    default => $assinatura->fim?->toDateString(),
+                },
                 'inicio' => $assinatura->inicio?->toDateString(),
                 'fim' => $assinatura->fim?->toDateString(),
                 'trial_ate' => $assinatura->trial_ate?->toDateString(),

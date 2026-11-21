@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Mobile;
 use App\Domain\Mobile\ClienteAuthService;
 use App\Domain\Mobile\Exceptions\FirebaseTokenInvalido;
 use App\Domain\Rh\VinculoColaborador;
+use App\Domain\Saas\LicencaService;
 use App\Domain\Seguranca\LoginSeguranca;
 use App\Domain\Seguranca\VerificadorDoisFatores;
 use App\Domain\Tenant\AutomacaoPorEmpresa;
@@ -60,6 +61,9 @@ class AppAuthController extends Controller
                 'plataforma' => 'nullable|string|max:12',
                 'app_versao' => 'nullable|string|max:20',
             ]);
+
+            // PIE P2-A-03: o app do consumidor é recurso do plano da revenda.
+            app(LicencaService::class)->exigir('app_consumidor', (int) $d['empresa_id']);
 
             try {
                 $user = $auth->autenticar([
@@ -131,6 +135,11 @@ class AppAuthController extends Controller
     /** @param  array<string,mixed>  $d */
     private function concluirLoginDeCampo(Request $request, User $user, array $d, string $email): JsonResponse
     {
+        // PIE P2-A-03: o app de campo é recurso do plano. Barra antes do token:
+        // emitir um que tomaria 402 em toda rota seria o mesmo que negar, só
+        // que sem dizer por quê.
+        app(LicencaService::class)->exigir('app_entregador', (int) $user->empresa_id);
+
         $this->registrarDeviceDoLogin($user, $d);
 
         // F3 (segurança): este login por e-mail/senha atende os apps de CAMPO —
@@ -361,6 +370,9 @@ class AppAuthController extends Controller
             'plataforma' => 'nullable|string|max:12',
             'app_versao' => 'nullable|string|max:20',
         ]);
+
+        // Antes de criar o cliente: cadastro é irreversível.
+        app(LicencaService::class)->exigir('app_consumidor', (int) $d['empresa_id']);
 
         try {
             $user = $auth->cadastrar($d);

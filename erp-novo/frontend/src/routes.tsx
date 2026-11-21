@@ -76,6 +76,7 @@ const AcessosPage = lazyNamed(() => import('@/features/acessos/AcessosPage'), 'A
 const SegurancaPage = lazyNamed(() => import('@/features/seguranca/SegurancaPage'), 'SegurancaPage')
 const AuditoriaPage = lazyNamed(() => import('@/features/auditoria/AuditoriaPage'), 'AuditoriaPage')
 const RevisoesClientesPage = lazyNamed(() => import('@/features/clientes/revisoes/RevisoesPage'), 'RevisoesClientesPage')
+const MeuPlanoPage = lazyNamed(() => import('@/features/assinatura/MeuPlanoPage'), 'MeuPlanoPage')
 const SemAcessoPage = lazyNamed(() => import('@/features/auth/SemAcessoPage'), 'SemAcessoPage')
 
 const Splash = () => <div className="h-full grid place-items-center text-muted-foreground">Carregando…</div>
@@ -190,6 +191,8 @@ export function AppRoutes() {
       <Route path="/acessos" element={p(<AcessosPage />, 'usuario.view')} />
       <Route path="/auditoria" element={p(<AuditoriaPage />, 'auditoria.view')} />
       <Route path="/seguranca" element={p(<SegurancaPage />)} />
+      {/* PIE P2-A-05: sem permissão própria — todo usuário vê o que a revenda contratou. */}
+      <Route path="/meu-plano" element={p(<MeuPlanoPage />)} />
 
       <Route path="*" element={p(<NotFoundPage />)} />
     </Routes>

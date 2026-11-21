@@ -57,12 +57,15 @@ class SaasLicencaStatus extends Command
             ->whereIn('id', $empresas)
             ->pluck('razao_social', 'id');
 
-        $vigentes = Assinatura::withoutTenant()
+        // PIE P2-A-06: a assinatura que vale é a do TENANT da empresa.
+        $vigentes = $empresas->mapWithKeys(fn ($id) => [$id => Assinatura::withoutTenant()
             ->with('plano:id,slug,nome,transitorio')
-            ->whereIn('empresa_id', $empresas)
-            ->whereIn('status', [Assinatura::STATUS_ATIVA, Assinatura::STATUS_TRIAL])
-            ->get()
-            ->keyBy('empresa_id');
+            ->daEmpresa((int) $id)
+            ->whereIn('status', [Assinatura::STATUS_ATIVA, Assinatura::STATUS_TRIAL, Assinatura::STATUS_EM_ATRASO])
+            ->orderByDesc('id')
+            ->first()])->filter();
+
+        $this->relatarDivergencias($empresas->all());
 
         $semAssinatura = [];
         $emTransicao = [];
@@ -108,5 +111,34 @@ class SaasLicencaStatus extends Command
         $this->comment('Rode `saas:legacy-full --dry-run` para ver a correção proposta.');
 
         return self::FAILURE;
+    }
+
+    /**
+     * Assinatura sem tenant de empresa que TEM tenant: é o que a migração
+     * `assinatura_do_tenant` deixou para decisão humana, porque as empresas do
+     * mesmo tenant tinham contratos diferentes. Segue valendo por empresa até
+     * alguém definir o plano da rede (superadmin), que substitui as antigas.
+     *
+     * @param  list<int>  $empresas
+     */
+    private function relatarDivergencias(array $empresas): void
+    {
+        $pendentes = Assinatura::withoutTenant()
+            ->whereNull('tenant_account_id')
+            ->whereIn('empresa_id', $empresas)
+            ->where('status', '!=', Assinatura::STATUS_CANCELADA)
+            ->orderBy('empresa_id')
+            ->get(['id', 'empresa_id', 'plano_id', 'status']);
+
+        if ($pendentes->isEmpty()) {
+            return;
+        }
+
+        $this->newLine();
+        $this->warn('Assinaturas POR EMPRESA aguardando decisão do plano do tenant ('.$pendentes->count().'):');
+        foreach ($pendentes as $a) {
+            $this->line("  assinatura #{$a->id}  empresa #{$a->empresa_id}  plano #{$a->plano_id}  {$a->status}");
+        }
+        $this->comment('Defina o plano da rede em SuperAdmin > Empresas: o contrato novo substitui estas.');
     }
 }

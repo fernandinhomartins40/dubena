@@ -96,10 +96,25 @@ class SaasLegacyFull extends Command
             return self::SUCCESS;
         }
 
-        DB::transaction(function () use ($alvo, $plano, $auditoria, $licenca) {
+        // PIE P2-A-06: uma assinatura por TENANT, com a primeira empresa dele
+        // como referência — as outras herdam. Antes era uma por empresa.
+        $tenantDe = TenantCompany::query()
+            ->whereIn('empresa_id', array_keys($alvo))
+            ->where('status', TenantCompany::STATUS_APPROVED)
+            ->pluck('tenant_account_id', 'empresa_id');
+
+        DB::transaction(function () use ($alvo, $plano, $auditoria, $licenca, $tenantDe) {
+            $assinados = [];
             foreach (array_keys($alvo) as $empresaId) {
+                $tenantId = isset($tenantDe[$empresaId]) ? (int) $tenantDe[$empresaId] : null;
+                if ($tenantId !== null && isset($assinados[$tenantId])) {
+                    continue;
+                }
+                $assinados[$tenantId ?? 0] = true;
+
                 $assinatura = Assinatura::withoutTenant()->create([
                     'empresa_id' => $empresaId,
+                    'tenant_account_id' => $tenantId,
                     'plano_id' => $plano->id,
                     'status' => Assinatura::STATUS_ATIVA,
                     'inicio' => now(),
@@ -118,8 +133,8 @@ class SaasLegacyFull extends Command
                     motivo: 'Transição F2-04: empresa já operava antes de a licença passar a decidir.',
                 );
 
-                $licenca->invalidar($empresaId);
             }
+            $licenca->invalidar();
         });
 
         $this->info('Assinaturas de transição criadas: '.count($alvo).'.');
@@ -140,10 +155,12 @@ class SaasLegacyFull extends Command
             ->when($this->option('tenant'), fn ($q, $t) => $q->where('tenant_account_id', (int) $t))
             ->pluck('empresa_id');
 
-        $jaAssinam = Assinatura::withoutTenant()
-            ->whereIn('empresa_id', $vinculadas)
-            ->whereIn('status', [Assinatura::STATUS_ATIVA, Assinatura::STATUS_TRIAL])
-            ->pluck('empresa_id');
+        // Coberta = alguma assinatura não cancelada vale para ela (a do tenant
+        // conta: a filial de quem já assina não é "descoberta").
+        $jaAssinam = $vinculadas->filter(fn ($id) => Assinatura::withoutTenant()
+            ->daEmpresa((int) $id)
+            ->where('status', '!=', Assinatura::STATUS_CANCELADA)
+            ->exists());
 
         return Empresa::withoutGlobalScopes()
             ->whereIn('id', $vinculadas)

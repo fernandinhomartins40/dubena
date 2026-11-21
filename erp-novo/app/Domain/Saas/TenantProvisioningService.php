@@ -138,7 +138,8 @@ final class TenantProvisioningService
 
         // Pelo serviço que já existe: a assinatura ganha evento, trilha e
         // invalidação de licença do mesmo jeito que pela tela de assinatura.
-        $assinatura = $this->superAdmin->definirAssinatura($empresa->id, $plano->id, $trialDias > 0
+        // PIE P2-A-06: do TENANT — a filial que a revenda abrir depois herda.
+        $assinatura = $this->superAdmin->definirAssinaturaDoTenant($tenantId, $empresa->id, $plano->id, $trialDias > 0
             ? ['status' => Assinatura::STATUS_TRIAL, 'trial_ate' => now()->addDays($trialDias)->toDateString()]
             : ['status' => Assinatura::STATUS_ATIVA]);
 

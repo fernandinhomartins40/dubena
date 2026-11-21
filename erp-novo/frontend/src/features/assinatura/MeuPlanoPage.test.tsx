@@ -1,0 +1,46 @@
+import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { vi, it, expect, afterEach } from 'vitest'
+import { MeuPlanoPage, type MeuPlano } from './MeuPlanoPage'
+import { api } from '@/lib/api'
+
+afterEach(() => { vi.restoreAllMocks() })
+
+function mount(d: MeuPlano) {
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { data: d } })
+  return render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeuPlanoPage /></QueryClientProvider></MemoryRouter>)
+}
+
+const catalogo = [
+  { chave: 'nfce', descricao: 'Emissão de NFC-e', habilitado: true },
+  { chave: 'crm', descricao: 'CRM', habilitado: false },
+]
+
+it('mostra plano, situação, vencimento e o que fazer no atraso', async () => {
+  mount({
+    assinatura: { status: 'em_atraso', situacao: 'Pagamento em atraso', vigente: true, somente_leitura: false, vencimento: '2026-12-01', carencia_ate: '2026-12-01', plano: { slug: 'essencial', nome: 'Essencial', preco_mensal: 349.9 } },
+    catalogo,
+  })
+
+  expect(await screen.findByText('Essencial')).toBeVisible()
+  expect(screen.getByText('Pagamento em atraso')).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('Tudo continua funcionando até 01/12/2026')
+  expect(screen.getByText('(fora do plano)')).toBeInTheDocument()
+  expect(api.get).toHaveBeenCalledWith('/assinatura')
+})
+
+it('suspensa diz que é só consulta e que a nota iniciada continua', async () => {
+  mount({
+    assinatura: { status: 'suspensa', situacao: 'Suspensa', vigente: false, somente_leitura: true, vencimento: null, carencia_ate: '2026-11-01', plano: { slug: 'essencial', nome: 'Essencial', preco_mensal: 349.9 } },
+    catalogo,
+  })
+
+  expect(await screen.findByRole('status')).toHaveTextContent('modo de consulta')
+  expect(screen.getByRole('status')).toHaveTextContent('Notas fiscais já iniciadas')
+})
+
+it('sem assinatura não inventa plano', async () => {
+  mount({ assinatura: null, catalogo })
+  expect(await screen.findByText(/não tem plano contratado/)).toBeVisible()
+})

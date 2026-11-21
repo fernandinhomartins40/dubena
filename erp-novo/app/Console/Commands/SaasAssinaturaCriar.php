@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\EnxergaAtravesDaRls;
 use App\Domain\Saas\AuditoriaPlataforma;
 use App\Domain\Saas\LicencaService;
 use App\Models\Empresa;
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\DB;
  */
 class SaasAssinaturaCriar extends Command
 {
+    use EnxergaAtravesDaRls;
+
     protected $signature = 'saas:assinatura:criar
         {empresa : ID da empresa (ou "tenant" para todas as empresas de um tenant)}
         {plano : slug do plano (ex.: essencial, completo)}
@@ -51,6 +54,13 @@ class SaasAssinaturaCriar extends Command
             return self::FAILURE;
         }
 
+        // Pela conexão de owner: no console, sob RLS, o runtime não enxerga
+        // empresa nem assinatura e o comando assinaria às cegas.
+        return $this->comoOwner(fn () => $this->assinar($plano, $status, $auditoria, $licenca));
+    }
+
+    private function assinar(Plano $plano, string $status, AuditoriaPlataforma $auditoria, LicencaService $licenca): int
+    {
         $empresas = $this->empresasAlvo();
         if ($empresas === []) {
             $this->error('Nenhuma empresa alvo encontrada.');
@@ -58,13 +68,26 @@ class SaasAssinaturaCriar extends Command
             return self::FAILURE;
         }
 
+        // PIE P2-A-06: o contrato é do TENANT. Uma linha por tenant, com a
+        // primeira empresa como referência; empresa fora da fronteira segue
+        // com assinatura própria.
+        $tenantDe = TenantCompany::query()
+            ->whereIn('empresa_id', $empresas)
+            ->where('status', TenantCompany::STATUS_APPROVED)
+            ->pluck('tenant_account_id', 'empresa_id');
+        $alvos = [];
+        foreach ($empresas as $empresaId) {
+            $tenant = $tenantDe[$empresaId] ?? null;
+            $alvos[$tenant !== null ? 't'.$tenant : 'e'.$empresaId] ??= [$empresaId, $tenant !== null ? (int) $tenant : null];
+        }
+
         $criadas = 0;
         $puladas = 0;
 
-        DB::transaction(function () use ($empresas, $plano, $status, $auditoria, $licenca, &$criadas, &$puladas) {
-            foreach ($empresas as $empresaId) {
+        DB::transaction(function () use ($alvos, $plano, $status, $auditoria, $licenca, &$criadas, &$puladas) {
+            foreach ($alvos as [$empresaId, $tenantId]) {
                 $vigente = Assinatura::withoutTenant()
-                    ->where('empresa_id', $empresaId)
+                    ->daEmpresa($empresaId)
                     ->whereIn('status', [Assinatura::STATUS_ATIVA, Assinatura::STATUS_TRIAL])
                     ->first();
 
@@ -83,6 +106,7 @@ class SaasAssinaturaCriar extends Command
 
                 $assinatura = Assinatura::withoutTenant()->create([
                     'empresa_id' => $empresaId,
+                    'tenant_account_id' => $tenantId,
                     'plano_id' => $plano->id,
                     'status' => $status,
                     'inicio' => now(),
@@ -100,9 +124,9 @@ class SaasAssinaturaCriar extends Command
                     depois: ['plano' => $plano->slug, 'status' => $status],
                 );
 
-                // O cache de recursos é por empresa: sem invalidar, a empresa
-                // continuaria vendo a lista vazia de antes da assinatura.
-                $licenca->invalidar($empresaId);
+                // Sem invalidar, a empresa continuaria vendo a lista vazia de
+                // antes da assinatura até o TTL.
+                $licenca->invalidar();
                 $criadas++;
             }
         });

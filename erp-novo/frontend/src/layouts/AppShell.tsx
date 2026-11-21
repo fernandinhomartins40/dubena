@@ -95,6 +95,8 @@ const NAV: NavItem[] = [
   { label: 'Empresas', to: '/empresas', icon: <Building2 size={18} />, permission: 'empresa.view', group: 'Administração', dica: 'Dados das empresas e filiais', palavras: 'filial cnpj' },
   { label: 'Usuários e permissões', to: '/acessos', icon: <ShieldCheck size={18} />, permission: 'usuario.view', group: 'Administração', dica: 'Quem entra no sistema e o que pode fazer', palavras: 'acessos usuario senha papel perfil permissao' },
   { label: 'Histórico de ações', to: '/auditoria', icon: <History size={18} />, permission: 'auditoria.view', group: 'Administração', dica: 'Quem mudou o quê, e quando', palavras: 'auditoria log trilha' },
+  // PIE P2-A-05: sem permissão nem feature — todo usuário vê o que a revenda contratou.
+  { label: 'Meu plano', to: '/meu-plano', icon: <CreditCard size={18} />, group: 'Administração', dica: 'Plano contratado, situação e recursos', palavras: 'assinatura plano contrato licenca' },
   { label: 'Configurações', to: '/configuracoes', icon: <Settings size={18} />, permission: 'grupo.view', group: 'Administração', dica: 'Ajustes do sistema e cadastros de apoio', palavras: 'parametros preferencias' },
 ]
 

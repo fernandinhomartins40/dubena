@@ -21,27 +21,27 @@ class MenuLicencaContratoTest extends TestCase
 {
     /** Destino do menu => endpoint que a tela consulta ao abrir (sem `api/admin/`). */
     private const API_DA_TELA = [
-        '/' => 'dashboard',
+        '/' => 'dashboard/hoje',
         '/alertas' => 'alertas',
         '/relatorios' => 'relatorios/vendas',
         '/pedidos' => 'pedidos',
         '/clientes' => 'clientes',
         '/clientes/revisoes' => 'clientes/revisoes',
         '/central-vendas' => 'central-vendas/solicitacoes',
-        '/alcadas' => 'alcadas-desconto',
+        '/alcadas' => 'alcadas',
         '/central' => 'central/fila',
         '/comodatos' => 'comodatos',
         '/missoes' => 'missoes',
         '/monitora' => 'monitora/veiculos',
-        '/geografico' => 'geo/cidades',
+        '/geografico' => 'geo/{entidade}',
         '/produtos' => 'produtos',
         '/estoque' => 'estoque/saldos',
         '/mcmm' => 'mcmm',
         '/bens' => 'bens',
-        '/financeiro' => 'financeiro/titulos',
+        '/financeiro' => 'financeiro/lancamentos',
         '/cartoes' => 'cartoes',
         '/vale-gas' => 'vale-gas',
-        '/gas-do-povo' => 'gas-do-povo',
+        '/gas-do-povo' => 'gasdopovo',
         '/convenios' => 'convenios',
         '/fiscal' => 'fiscal/nfe',
         '/cupons-fiscais' => 'cupons-fiscais',
@@ -55,7 +55,8 @@ class MenuLicencaContratoTest extends TestCase
         '/documentos' => 'documentos',
         '/empresas' => 'empresas',
         '/acessos' => 'usuarios',
-        '/auditoria' => 'auditoria',
+        '/auditoria' => 'auditoria/eventos',
+        '/meu-plano' => 'assinatura',
         '/configuracoes' => 'config-global',
     ];
 
@@ -96,6 +97,14 @@ class MenuLicencaContratoTest extends TestCase
     {
         $menu = self::menu();
         $this->assertArrayHasKey($to, $menu, "{$to} saiu do menu: tire a linha do teste.");
+
+        // PIE B1: a tabela não pode citar endpoint que não existe — seis linhas
+        // citavam (`gas-do-povo`, `financeiro/titulos`...) e passavam porque
+        // caminho inexistente cai no núcleo, igual ao menu sem `feature`.
+        $api = 'api/admin/'.self::API_DA_TELA[$to];
+        $this->assertContains('GET '.$api, json_decode(file_get_contents(base_path('database/api-manifest.json')), true),
+            "Menu {$to}: {$api} não existe no manifesto.");
+        $this->assertNotNull(RecursoPorRota::decisao($api), "Menu {$to}: {$api} sem decisão de licença.");
 
         $exigido = RecursoPorRota::recursoDaRota('api/admin/'.self::API_DA_TELA[$to]);
         $this->assertSame($exigido, $menu[$to]['feature'],

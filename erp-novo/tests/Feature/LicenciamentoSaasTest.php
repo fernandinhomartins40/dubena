@@ -141,6 +141,8 @@ class LicenciamentoSaasTest extends TestCase
 
     public function test_middleware_recurso_barra_com_402_quando_nao_licenciado(): void
     {
+        // PIE P2-A-03: `recurso:` obedece ao mesmo interruptor do `licenca.rota`.
+        config(['saas_transformation.enforcement.licenca' => true]);
         // Rota de teste protegida por recurso:marketplace.
         Route::middleware(['auth:sanctum', 'tenant', 'recurso:marketplace'])
             ->get('/api/_teste/marketplace', fn () => response()->json(['ok' => true]));

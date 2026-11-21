@@ -13,6 +13,11 @@ Artisan::command('inspire', function () {
 | `php artisan schedule:run` a cada minuto.
 */
 
+// Ciclo de vida da assinatura (PIE P2-A-05) — 00:10. Logo depois da virada do
+// dia: o trial que venceu ontem não pode passar a manhã contado como cliente
+// ativo, e a carência que acabou ontem suspende antes do expediente.
+Schedule::command('saas:assinatura:ciclo')->dailyAt('00:10')->withoutOverlapping(60);
+
 // Alertas diários (estoque baixo) — 07:00.
 Schedule::command('notify:alertas')->dailyAt('07:00')->withoutOverlapping();
 

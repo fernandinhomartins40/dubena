@@ -39,7 +39,7 @@ export function SaDashboardPage() {
               <StatCard titulo="Empresas" valor={d.empresas_total} icon={Building2} accent="primary" />
               <StatCard titulo="Ativas" valor={d.empresas_ativas} icon={CheckCircle2} accent="success" />
               <StatCard titulo="Assinaturas" valor={d.assinaturas_ativas} icon={CreditCard} accent="lime" />
-              <StatCard titulo="Inadimplentes" valor={d.assinaturas_inadimplentes} icon={AlertTriangle} accent="destructive" />
+              <StatCard titulo="Em atraso ou suspensas" valor={d.assinaturas_inadimplentes} icon={AlertTriangle} accent="destructive" />
               <StatCard titulo="Planos" valor={d.planos} icon={Package} accent="neutral" />
             </div>
 

@@ -11,12 +11,14 @@ import {
 } from './api'
 
 const STATUS_LABEL: Record<string, string> = {
-  trial: 'Trial', ativa: 'Ativa', inadimplente: 'Inadimplente', cancelada: 'Cancelada',
+  trial: 'Trial', ativa: 'Ativa', em_atraso: 'Em atraso', suspensa: 'Suspensa', cancelada: 'Cancelada',
 }
 function statusBadge(s: string | null) {
   if (!s) return <Badge variant="secondary">Sem assinatura</Badge>
   if (s === 'ativa' || s === 'trial') return <Badge variant="success">{STATUS_LABEL[s]}</Badge>
-  if (s === 'inadimplente') return <Badge variant="destructive">Inadimplente</Badge>
+  // PIE P2-A-05: atraso tem carência (tudo funciona); suspensa é só consulta.
+  if (s === 'em_atraso') return <Badge variant="warning">{STATUS_LABEL[s]}</Badge>
+  if (s === 'suspensa') return <Badge variant="destructive">{STATUS_LABEL[s]}</Badge>
   return <Badge variant="secondary">{STATUS_LABEL[s] ?? s}</Badge>
 }
 
@@ -33,7 +35,7 @@ export function SaEmpresasPage() {
 
   const todas = data ?? []
   const ativas = todas.filter((e) => e.ativo).length
-  const inadimplentes = todas.filter((e) => e.status_assinatura === 'inadimplente').length
+  const inadimplentes = todas.filter((e) => e.status_assinatura === 'em_atraso' || e.status_assinatura === 'suspensa').length
 
   const columns: Column<SaEmpresa>[] = [
     {

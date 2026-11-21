@@ -24,11 +24,10 @@ class Recurso
 
     public function handle(Request $request, Closure $next, string $chave): Response
     {
-        abort_unless(
-            $this->licenca->recursoHabilitado($chave),
-            402,
-            'Recurso não disponível no plano atual.',
-        );
+        // Mesmo interruptor e mesmo 402 explicativo do `RecursoPorRota`: duas
+        // portas com regras diferentes para a mesma licença confundem quem
+        // liga o enforcement.
+        $this->licenca->exigir($chave);
 
         return $next($request);
     }

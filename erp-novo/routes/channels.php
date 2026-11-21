@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Saas\LicencaService;
 use App\Domain\Tenant\TenantAccessDeniedException;
 use App\Domain\Tenant\TenantEnvelopeResolver;
 use App\Models\Cliente\Cliente;
@@ -52,12 +53,21 @@ $autorizaEmpresa = function ($user, int $empresaId): bool {
     return $user->podeAcessarEmpresa($empresaId);
 };
 
+/*
+| PIE P2-A-03 — `tempo_real` é recurso do plano, e a porta dele é a entrada no
+| canal da EMPRESA (o painel ao vivo da SPA). Os canais de PEDIDO ficam de fora
+| de propósito: é por eles que o consumidor acompanha a entrega no app, e isso
+| é parte de `app_consumidor` — cortá-los por `tempo_real` tiraria do Essencial
+| o que o Essencial vende. A SPA sem o canal continua pelo polling.
+*/
+$tempoReal = fn (int $empresaId): bool => app(LicencaService::class)->permite('tempo_real', $empresaId);
+
 // Canal da empresa: a SPA/admin escuta o fluxo de pedidos da empresa ATIVA.
-Broadcast::channel('empresa.{empresaId}.pedidos', fn ($user, int $empresaId) => $autorizaEmpresa($user, $empresaId), ['guards' => ['sanctum']]);
+Broadcast::channel('empresa.{empresaId}.pedidos', fn ($user, int $empresaId) => $autorizaEmpresa($user, $empresaId) && $tempoReal($empresaId), ['guards' => ['sanctum']]);
 
 // Canal da CENTRAL DE LOGÍSTICA (L2): o painel operacional escuta a fila de
 // distribuição (novo pedido, atribuição, posição agregada). Mesma barreira.
-Broadcast::channel('empresa.{empresaId}.central', fn ($user, int $empresaId) => $autorizaEmpresa($user, $empresaId), ['guards' => ['sanctum']]);
+Broadcast::channel('empresa.{empresaId}.central', fn ($user, int $empresaId) => $autorizaEmpresa($user, $empresaId) && $tempoReal($empresaId), ['guards' => ['sanctum']]);
 
 /**
  * Autoriza um usuário num canal de pedido: precisa ser do MESMO tenant e ser parte

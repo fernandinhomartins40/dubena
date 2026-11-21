@@ -424,8 +424,12 @@ class LicencaEnforcementTest extends TestCase
         $this->assertSame('cobranca', RecursoPorRota::recursoDaRota('api/admin/boletos'));
         $this->assertSame('nfce', RecursoPorRota::recursoDaRota('api/admin/notas'));
 
-        // Núcleo e rotas de fora do admin não entram no mapa.
+        // Núcleo não depende de plano.
         $this->assertNull(RecursoPorRota::recursoDaRota('api/admin/clientes'));
-        $this->assertNull(RecursoPorRota::recursoDaRota('api/app/v1/pedidos'));
+        // PIE P2-A-03: antes este teste FIXAVA o app fora do mapa — era a porta
+        // aberta. Agora os apps exigem o recurso do plano.
+        $this->assertSame('app_consumidor', RecursoPorRota::recursoDaRota('api/app/v1/pedidos'));
+        $this->assertSame('app_entregador', RecursoPorRota::recursoDaRota('api/app/v1/entregador/pedidos'));
+        $this->assertSame('nfce', RecursoPorRota::recursoDaRota('api/admin/pedidos/10/emitir-nfce'));
     }
 }
