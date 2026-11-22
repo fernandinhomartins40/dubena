@@ -178,16 +178,18 @@ class ColaboradorController extends Controller
         return response()->json(['message' => 'Familiar removido.']);
     }
 
+    // Recessos, exames e comissões não usam `colaborador.view/edit` (P2-E-11):
+    // saúde e salário têm permissão própria, que o Gerente não recebe por padrão.
     public function recessos(Request $request, int $id): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.view');
+        $this->autorizar($request, 'colaborador.saude.view');
 
         return response()->json(['data' => Colaborador::query()->findOrFail($id)->recessos()->orderByDesc('inicio')->get()]);
     }
 
     public function comissoes(Request $request, int $id): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.view');
+        $this->autorizar($request, 'colaborador.remuneracao.view');
 
         return response()->json(['data' => Colaborador::query()->findOrFail($id)->comissoes()->with('excecoes')->get()]);
     }
@@ -201,7 +203,7 @@ class ColaboradorController extends Controller
 
     public function addRecesso(Request $request, int $id): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.edit');
+        $this->autorizar($request, 'colaborador.saude.edit');
         $colaborador = Colaborador::query()->findOrFail($id);
 
         return response()->json(
@@ -212,7 +214,7 @@ class ColaboradorController extends Controller
 
     public function updateRecesso(Request $request, int $id, int $recessoId): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.edit');
+        $this->autorizar($request, 'colaborador.saude.edit');
         $colaborador = Colaborador::query()->findOrFail($id);
 
         // findOrFail SOBRE A RELAÇÃO: garante que o recesso é deste colaborador,
@@ -225,7 +227,7 @@ class ColaboradorController extends Controller
 
     public function deleteRecesso(Request $request, int $id, int $recessoId): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.edit');
+        $this->autorizar($request, 'colaborador.saude.edit');
         Colaborador::query()->findOrFail($id)->recessos()->findOrFail($recessoId)->delete();
 
         return response()->json(['data' => ['excluido' => true]]);
@@ -233,7 +235,7 @@ class ColaboradorController extends Controller
 
     public function addComissao(Request $request, int $id): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.edit');
+        $this->autorizar($request, 'colaborador.remuneracao.edit');
         $colaborador = Colaborador::query()->findOrFail($id);
 
         return response()->json(
@@ -244,7 +246,7 @@ class ColaboradorController extends Controller
 
     public function updateComissao(Request $request, int $id, int $comissaoId): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.edit');
+        $this->autorizar($request, 'colaborador.remuneracao.edit');
         $comissao = Colaborador::query()->findOrFail($id)->comissoes()->findOrFail($comissaoId);
         $comissao->update($this->validarComissao($request));
 
@@ -253,7 +255,7 @@ class ColaboradorController extends Controller
 
     public function deleteComissao(Request $request, int $id, int $comissaoId): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.edit');
+        $this->autorizar($request, 'colaborador.remuneracao.edit');
         Colaborador::query()->findOrFail($id)->comissoes()->findOrFail($comissaoId)->delete();
 
         return response()->json(['data' => ['excluido' => true]]);
@@ -296,14 +298,14 @@ class ColaboradorController extends Controller
     // ── Exames ocupacionais (ASO) — C5 ──
     public function exames(Request $request, int $id): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.view');
+        $this->autorizar($request, 'colaborador.saude.view');
 
         return response()->json(['data' => Colaborador::query()->findOrFail($id)->exames()->orderByDesc('realizado_em')->get()]);
     }
 
     public function addExame(Request $request, int $id): JsonResponse
     {
-        $this->autorizar($request, 'colaborador.edit');
+        $this->autorizar($request, 'colaborador.saude.edit');
         $colaborador = Colaborador::query()->findOrFail($id);
         $d = $request->validate([
             'tipo' => 'nullable|in:admissional,periodico,demissional,retorno',

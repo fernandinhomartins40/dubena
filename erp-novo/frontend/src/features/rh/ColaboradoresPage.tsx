@@ -164,6 +164,10 @@ export function ColaboradorFormPage() {
   const { form, campo, erros, submit } = useResourceForm<any>({ vazio: { ...VAZIO }, existente })
   const [labels, setLabels] = useState<Record<string, string | null>>({})
   const [aba, setAba] = useState('dados')
+  // Saúde e salário têm permissão própria (P2-E-11): o Gerente padrão não as tem.
+  const { can } = useAuth()
+  const saude = !!editId && can('colaborador.saude.view')
+  const remuneracao = !!editId && can('colaborador.remuneracao.view')
 
   useEffect(() => {
     if (existente) setLabels({ cidade: existente.cidade_label, bairro: existente.bairro_label, rua: existente.rua_label, cargo: existente.cargo_label, usuario: existente.user_label })
@@ -183,9 +187,9 @@ export function ColaboradorFormPage() {
         <TabsList className="overflow-x-auto">
           <TabsTrigger value="dados">Dados</TabsTrigger>
           {editId && <TabsTrigger value="familia">Família</TabsTrigger>}
-          {editId && <TabsTrigger value="recessos">Recessos</TabsTrigger>}
-          {editId && <TabsTrigger value="comissoes">Comissões</TabsTrigger>}
-          {editId && <TabsTrigger value="exames">Exames</TabsTrigger>}
+          {saude && <TabsTrigger value="recessos">Recessos</TabsTrigger>}
+          {remuneracao && <TabsTrigger value="comissoes">Comissões</TabsTrigger>}
+          {saude && <TabsTrigger value="exames">Exames</TabsTrigger>}
           {editId && <TabsTrigger value="turnos">Turnos</TabsTrigger>}
           {editId && <TabsTrigger value="ponto">Ponto</TabsTrigger>}
         </TabsList>
@@ -213,9 +217,9 @@ export function ColaboradorFormPage() {
           </CardContent></Card>
         </TabsContent>
         {editId && <TabsContent value="familia"><Card><CardContent className="pt-6"><FamiliaTab colaboradorId={editId} /></CardContent></Card></TabsContent>}
-        {editId && <TabsContent value="recessos"><RecessosTab colaboradorId={editId} /></TabsContent>}
-        {editId && <TabsContent value="comissoes"><ComissoesTab colaboradorId={editId} /></TabsContent>}
-        {editId && <TabsContent value="exames"><Card><CardContent className="pt-6"><ExamesTab colaboradorId={editId} /></CardContent></Card></TabsContent>}
+        {saude && <TabsContent value="recessos"><RecessosTab colaboradorId={editId} /></TabsContent>}
+        {remuneracao && <TabsContent value="comissoes"><ComissoesTab colaboradorId={editId} /></TabsContent>}
+        {saude && <TabsContent value="exames"><Card><CardContent className="pt-6"><ExamesTab colaboradorId={editId} /></CardContent></Card></TabsContent>}
         {editId && <TabsContent value="turnos"><Card><CardContent className="pt-6"><TurnosTab colaboradorId={editId} /></CardContent></Card></TabsContent>}
         {editId && <TabsContent value="ponto"><Card><CardContent className="pt-6"><PontoTab colaboradorId={editId} /></CardContent></Card></TabsContent>}
       </Tabs>

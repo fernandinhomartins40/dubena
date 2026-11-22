@@ -109,6 +109,16 @@ final class PermissaoCatalogo
         // de um papel administrativo qualquer.
         'cliente.export.completo' => 'Cliente — Exportar base completa (LGPD)',
         'produto.export' => 'Produto — Exportar',
+        // RH sensível (PIE P2-E-11, decisão 11 do dono). Saúde ocupacional e
+        // remuneração eram lidas e escritas com `colaborador.view`/`.edit`, o
+        // mesmo que basta para consultar o cadastro. Sob a LGPD o ASO e o
+        // afastamento são dado sensível (art. 11), e a comissão é salário: quem
+        // agenda escala não precisa ver nenhum dos dois. Recesso fica em SAÚDE
+        // porque o afastamento por atestado é lançado ali.
+        'colaborador.saude.view' => 'Colaborador — Ver saúde ocupacional (ASO, exames, recessos)',
+        'colaborador.saude.edit' => 'Colaborador — Lançar saúde ocupacional (ASO, exames, recessos)',
+        'colaborador.remuneracao.view' => 'Colaborador — Ver remuneração (comissões)',
+        'colaborador.remuneracao.edit' => 'Colaborador — Editar remuneração (comissões)',
         // Relatórios específicos.
         'relatorio.dre.view' => 'Relatório — DRE',
         'relatorio.vendas.view' => 'Relatório — Vendas',

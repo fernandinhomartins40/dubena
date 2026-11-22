@@ -3,10 +3,12 @@ import { Plus, Users } from 'lucide-react'
 import { Button, Field, Input, Badge, DataTable, type Column, EmptyState, toast } from '@/components/ui'
 import { useExames, useAddExame } from '../api'
 import { data as fmtData } from '@/lib/format'
+import { useAuth } from '@/lib/auth'
 
 export function ExamesTab({ colaboradorId }: { colaboradorId: number }) {
   const { data, isLoading } = useExames(colaboradorId)
   const add = useAddExame(colaboradorId)
+  const podeLancar = useAuth().can('colaborador.saude.edit')
   const [f, setF] = useState<Record<string, any>>({ tipo: 'periodico', resultado: 'apto' })
   async function adicionar() {
     if (!f.realizado_em) { toast.error('Informe a data realizada.'); return }
@@ -21,7 +23,7 @@ export function ExamesTab({ colaboradorId }: { colaboradorId: number }) {
   ]
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end rounded-lg border border-border p-4">
+      {podeLancar && <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end rounded-lg border border-border p-4">
         <Field label="Tipo">
           <select className="h-9 rounded-md border border-input bg-transparent px-3 text-sm" value={f.tipo} onChange={(e) => setF((x) => ({ ...x, tipo: e.target.value }))}>
             <option value="admissional">Admissional</option><option value="periodico">Periódico</option><option value="demissional">Demissional</option><option value="retorno">Retorno</option>
@@ -35,7 +37,7 @@ export function ExamesTab({ colaboradorId }: { colaboradorId: number }) {
           </select>
         </Field>
         <Button onClick={adicionar} loading={add.isPending}><Plus size={16} /> Adicionar</Button>
-      </div>
+      </div>}
       <DataTable columns={columns} rows={data} loading={isLoading} rowKey={(r) => r.id} empty={<EmptyState icon={<Users />} title="Nenhum exame" />} />
     </div>
   )

@@ -104,7 +104,12 @@ class RbacSeeder extends Seeder
         // operacional. Fica no Administrador, que pode conceder a quem julgar —
         // conceder é decisão consciente, herdar por cargo não é.
         $gerente = $todas->reject(function ($id, string $chave) {
+            // Saúde e remuneração do quadro (P2-E-11) seguem a mesma lógica:
+            // nascem só no Administrador, e a revenda concede ao Gerente pelo
+            // painel se quiser.
             return $chave === 'cliente.export.completo'
+                || str_starts_with($chave, 'colaborador.saude.')
+                || str_starts_with($chave, 'colaborador.remuneracao.')
                 || str_ends_with($chave, '.delete')
                 || str_starts_with($chave, 'empresa.')
                 || str_starts_with($chave, 'grupo.')
