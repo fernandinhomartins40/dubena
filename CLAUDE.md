@@ -559,8 +559,8 @@ funciona; localmente rode o `php artisan test --filter='...'` direto.
 
 | | |
 |---|---|
-| Testes (backend) | **2145 testes, 0 falhas**, 37 pulados (os de PostgreSQL/RLS) — sqlite, 2026-11-21. Portão Postgres (filtro do `composer test:pgsql-rls`): 37/37, 0 pulados |
-| Testes (SPA / apps) | SPA **194**, app do entregador **44**, app do consumidor **44** (vitest) — 2026-11-21. E2E Playwright: desktop 34 passed / 2 skipped; celular (Pixel 7) 29 / 7 |
+| Testes (backend) | **2200 testes, 0 falhas**, 47 pulados (os de PostgreSQL/RLS) — sqlite, 2026-11-22. Portão Postgres (filtro do `composer test:pgsql-rls`): 47/47, 0 pulados, banco limpo |
+| Testes (SPA / apps) | SPA **212**, app do entregador **49**, app do consumidor **52** (vitest) — 2026-11-22. E2E Playwright: desktop 34 passed / 2 skipped; celular (Pixel 7) 29 / 7 |
 | Auditoria PIE | `docs/pie/` — veredito, achados consolidados e pendências (Rodada 3, 2026-11-17) |
 | Invariantes do ETL | **71 OK / 0 falhas** (medido no banco de agosto, que não existe mais) |
 | Endpoints | 609 |

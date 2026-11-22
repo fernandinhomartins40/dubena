@@ -89,7 +89,8 @@ Regras comuns a todos (repetidas no prompt de cada um):
 | A2 | **concluído** | `26fecae5` |
 | A3 | **concluído** | `9e543eac` |
 | B1 | **concluído** | `900ea661` |
-| C1, C2, C3, C5 | **lançados em 21/11** — o dono aprovou todas as recomendações e escolheu **app único (marketplace)** | — |
+| C5 | **concluído** | `215d2a2c` |
+| C1, C2, C3 | **concluídos** (um commit: compartilham rotas/manifesto/config) | `ff45a04e` |
 | C4 | aguardando decisão (telefonia multi-revenda) | — |
 
 Divisão da onda 3:
@@ -101,6 +102,23 @@ Divisão da onda 3:
 - **C5:** permissões próprias do RH (saúde e remuneração) e contraste da cor da marca.
 
 Verificação conjunta depois da B1: suíte 2145/0, Pg/RLS 37/37 sem skip, SPA 194/194.
+Depois da onda 3 (22/11): suíte 2200/0, Pg/RLS 47/47 num banco limpo, SPA 212/212, apps 49/49 e 52/52.
+
+**Antes do push / deploy (decorre da onda 3):**
+- O **APK novo do entregador tem de sair junto** com o deploy. O servidor passa a exigir a forma de pagamento na conclusão, e o APK antigo recebe 422 ao concluir pedido em aberto.
+- Depois da carga, conferir que a Dubena tem formas marcadas como "aceita na entrega". Sem nenhuma, não se conclui entrega.
+- A exclusão LGPD precisa de validação jurídica (`C2_CONSUMIDOR_LGPD_TERMOS.md`, seção "para o jurídico"). Um `etl:run` posterior traria de volta os titulares excluídos.
+- Configurar a credencial PIX da plataforma (`PLATAFORMA_PIX_*`) quando o PSP for escolhido. Sem ela, nenhuma fatura é emitida em produção.
+- Rodar a consulta de `C5_RH_CONTRASTE.md` para saber quem perde as abas de RH.
+
+**Pendências de decisão que sobraram** (detalhe nos relatórios `docs/pie/rodada4/`):
+- **Vale Gás × título:** condição própria ou baixa parcial.
+- **Relatório de comissões** visível ao Gerente.
+- **Cancelada** deixa só leitura?
+- **Renovação de contrato** com `fim` passado.
+- **Cadastro de cidades** pelo painel da revenda.
+- **Campo de cor da marca** por revenda.
+- **C4 (PABX).**
 
 ### Onda 1 — lançada em 20/11
 
