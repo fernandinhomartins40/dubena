@@ -40,6 +40,8 @@ class PieEntregadorCampoTest extends TestCase
 
     private PedidoSituacao $pendente;
 
+    private \App\Models\Financeiro\CondicaoPagamento $dinheiro;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -51,6 +53,8 @@ class PieEntregadorCampoTest extends TestCase
         app(EstoqueService::class)->entrada($this->setor->id, $this->produto->id, 100, 10);
         $this->pendente = PedidoSituacao::factory()->efeito(EfeitoPedido::PENDENTE)->create(['grupo_id' => $this->empresa->grupo_id]);
         PedidoSituacao::factory()->efeito(EfeitoPedido::CONCLUIDO)->create(['grupo_id' => $this->empresa->grupo_id]);
+        // PIE P2-C-03: a conclusão exige a forma de pagamento aceita na porta.
+        $this->dinheiro = \App\Models\Financeiro\CondicaoPagamento::create(['grupo_id' => $this->empresa->grupo_id, 'descricao' => 'Dinheiro', 'a_vista' => true, 'aceita_na_entrega' => true, 'ativo' => true]);
     }
 
     private function pedido(): Pedido
@@ -69,6 +73,7 @@ class PieEntregadorCampoTest extends TestCase
         $p = $this->pedido();
         $this->actingAs($this->entregador, 'sanctum')
             ->postJson("/api/app/v1/entregador/pedidos/{$p->id}/concluir", [
+                'condicaopagamento_id' => $this->dinheiro->id, 'valor_recebido' => 100,
                 'assinatura' => UploadedFile::fake()->image('assinatura.png'),
             ])->assertCreated();
 

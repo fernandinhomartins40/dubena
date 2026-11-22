@@ -36,4 +36,28 @@ return [
     'assinatura' => [
         'carencia_dias' => (int) env('SAAS_ASSINATURA_CARENCIA_DIAS', 10),
     ],
+
+    // PIE P2-A-05 (parte 3) — fatura mensal da plataforma à revenda, pelo
+    // `PixDriver` do domínio Cobranca (o mesmo PIX_DRIVER das revendas: o
+    // driver recebe a credencial por chamada, e aqui ela é a DA PLATAFORMA).
+    // O valor vem do plano (`planos.preco_mensal`), nunca daqui.
+    //
+    // Fail-closed: com driver real, ou em produção com qualquer driver, sem
+    // client_id + client_secret + chave da plataforma o job NÃO emite. Não há
+    // fallback para a credencial de uma revenda nem para o PIX_* global.
+    'faturamento' => [
+        // Dias entre a emissão (dia 1 da competência) e o vencimento.
+        'vencimento_dias' => (int) env('SAAS_FATURA_VENCIMENTO_DIAS', 10),
+        'pix' => [
+            'psp' => env('PLATAFORMA_PIX_PSP'),
+            'client_id' => env('PLATAFORMA_PIX_CLIENT_ID'),
+            'client_secret' => env('PLATAFORMA_PIX_CLIENT_SECRET'),
+            'chave' => env('PLATAFORMA_PIX_CHAVE'),
+            'ambiente' => env('PLATAFORMA_PIX_AMBIENTE', 'homologacao'),
+            // Retorno (webhook) do PSP da plataforma. Sem nenhum dos dois, recusa.
+            'webhook_secret' => env('PLATAFORMA_PIX_WEBHOOK_SECRET'),
+            'webhook_hmac_secret' => env('PLATAFORMA_PIX_WEBHOOK_HMAC_SECRET'),
+            'webhook_signature_header' => env('PLATAFORMA_PIX_WEBHOOK_SIGNATURE_HEADER', 'X-Webhook-Signature'),
+        ],
+    ],
 ];

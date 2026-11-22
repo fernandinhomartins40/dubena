@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Domain\Fiscal\CertificadoService;
 use App\Domain\Fiscal\ProntidaoFiscalService;
 use App\Domain\Integracao\IntegracaoTenant;
+use App\Domain\Mobile\TermosAppService;
 use App\Domain\Tenant\TenantContext;
 use App\Domain\Tenant\TenantEnvelopeRuntime;
 use App\Http\Controllers\Concerns\AutorizaPorPermissao;
@@ -457,6 +458,31 @@ class EmpresaConfigController extends Controller
         return $this->integracoes($request, $empresaId);
     }
 
+    /**
+     * GET /empresas/{id}/termos-app — o termo de venda que o app mostra ao
+     * consumidor que escolhe esta revenda (PIE P2-B-07). `padrao: true` = a
+     * revenda ainda não escreveu o dela e o app mostra o da plataforma.
+     */
+    public function termosApp(Request $request, int $empresaId, TermosAppService $termos): JsonResponse
+    {
+        $empresa = $this->empresaDoGrupo($request, $empresaId);
+        $this->autorizarNaEmpresa($request, 'empresa.view', $empresaId);
+
+        return response()->json(['data' => $termos->daRevenda($empresa)]);
+    }
+
+    /** PUT /empresas/{id}/termos-app — texto vazio volta ao padrão da plataforma. */
+    public function salvarTermosApp(Request $request, int $empresaId, TermosAppService $termos): JsonResponse
+    {
+        $empresa = $this->empresaDoGrupo($request, $empresaId, exigirAtiva: true);
+        $this->autorizarNaEmpresa($request, 'empresa.edit', $empresaId);
+
+        $d = $request->validate(['texto' => 'present|nullable|string|max:'.(int) config('termos_app.texto_max')]);
+        $termos->salvarDaRevenda($empresa, $d['texto'] ?? null);
+
+        return response()->json(['data' => $termos->daRevenda($empresa)]);
+    }
+
     /** @return array<string, mixed> */
     private function serializar(EmpresaConfig $config): array
     {
@@ -472,6 +498,8 @@ class EmpresaConfigController extends Controller
         // devolvem "configurado: bool" + campos públicos.
         $dados = $config->dados ?? [];
         unset($dados['integracoes']);
+        // Tem endpoint próprio (termos-app); no mapa plano voltaria no PUT genérico e daria 422.
+        unset($dados['termos_app']);
 
         return array_merge($dados, $base);
     }

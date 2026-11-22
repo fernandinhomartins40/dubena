@@ -33,6 +33,21 @@ class CredencialNaoConfiguradaException extends \RuntimeException
         );
     }
 
+    /**
+     * PIE P2-A-05 (parte 3) — a fatura da PLATAFORMA à revenda. Sem a conta da
+     * plataforma não se emite: cair na credencial de uma revenda faria a
+     * revenda cobrar a si mesma no PSP dela.
+     */
+    public static function plataforma(): self
+    {
+        return new self(
+            'Credencial PIX da PLATAFORMA não configurada (PLATAFORMA_PIX_CLIENT_ID/SECRET/CHAVE) — nenhuma fatura emitida (fail-closed).',
+            'pix_plataforma',
+            null,
+            'Faturamento da plataforma indisponível.',
+        );
+    }
+
     public static function pix(?int $empresaId): self
     {
         return new self(

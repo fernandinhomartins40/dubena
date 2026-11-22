@@ -36,6 +36,8 @@ class EntregaP7Test extends TestCase
 
     private PedidoSituacao $pendente;
 
+    private \App\Models\Financeiro\CondicaoPagamento $dinheiro;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -48,6 +50,8 @@ class EntregaP7Test extends TestCase
         $this->pendente = PedidoSituacao::factory()->efeito(EfeitoPedido::PENDENTE)->create(['grupo_id' => $this->empresa->grupo_id]);
         // Situação concluída precisa existir para o concluir().
         PedidoSituacao::factory()->efeito(EfeitoPedido::CONCLUIDO)->create(['grupo_id' => $this->empresa->grupo_id]);
+        // PIE P2-C-03: a conclusão exige a forma de pagamento aceita na porta.
+        $this->dinheiro = \App\Models\Financeiro\CondicaoPagamento::create(['grupo_id' => $this->empresa->grupo_id, 'descricao' => 'Dinheiro', 'a_vista' => true, 'aceita_na_entrega' => true, 'ativo' => true]);
     }
 
     private function pedido(): Pedido
@@ -110,6 +114,7 @@ class EntregaP7Test extends TestCase
         $this->actingAs($this->entregador, 'sanctum')
             ->postJson("/api/app/v1/entregador/pedidos/{$pedido->id}/concluir", [
                 'recebido_por' => 'Maria',
+                'condicaopagamento_id' => $this->dinheiro->id, 'valor_recebido' => 100,
                 'assinatura' => UploadedFile::fake()->image('assinatura.png'),
             ])->assertCreated()->assertJsonPath('data.concluido', true);
 

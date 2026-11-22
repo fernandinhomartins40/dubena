@@ -296,6 +296,11 @@ class MobileTest extends TestCase
     {
         CondicaoPagamento::query()->create([
             'grupo_id' => $this->empresa->grupo_id, 'descricao' => 'À vista', 'num_parcelas' => 1, 'a_vista' => true, 'ativo' => true,
+            'disponivel_app' => true,
+        ]);
+        // P2-B-06: ativa mas não liberada para o app — não aparece no init.
+        CondicaoPagamento::query()->create([
+            'grupo_id' => $this->empresa->grupo_id, 'descricao' => 'A prazo 30 dias', 'num_parcelas' => 1, 'a_vista' => false, 'ativo' => true,
         ]);
 
         $this->actingAs($this->user, 'sanctum')->getJson('/api/app/v1/init')
@@ -458,6 +463,7 @@ class MobileTest extends TestCase
     {
         $condicao = CondicaoPagamento::query()->create([
             'grupo_id' => $this->empresa->grupo_id, 'descricao' => 'Crédito', 'num_parcelas' => 1, 'a_vista' => false, 'ativo' => true,
+            'disponivel_app' => true,
         ]);
         // Produto custa 100 à vista, mas 120 nesta condição (crédito).
         ProdutoCondicaoPreco::query()->create([
@@ -485,6 +491,7 @@ class MobileTest extends TestCase
         $pendente = PedidoSituacao::factory()->efeito(EfeitoPedido::PENDENTE)->create(['grupo_id' => $this->empresa->grupo_id]);
         $condicao = CondicaoPagamento::query()->create([
             'grupo_id' => $this->empresa->grupo_id, 'descricao' => 'Crédito', 'num_parcelas' => 1, 'a_vista' => false, 'ativo' => true,
+            'disponivel_app' => true,
         ]);
         ProdutoCondicaoPreco::query()->create([
             'empresa_id' => $this->empresa->id, 'produto_id' => $this->produto->id,
@@ -504,7 +511,7 @@ class MobileTest extends TestCase
     {
         return CondicaoPagamento::query()->create([
             'grupo_id' => $this->empresa->grupo_id, 'descricao' => 'Pix '.uniqid(), 'num_parcelas' => 1,
-            'intervalo_dias' => 30, 'dias_primeira' => 0, 'a_vista' => true, 'pix_online' => true, 'ativo' => true,
+            'intervalo_dias' => 30, 'dias_primeira' => 0, 'a_vista' => true, 'pix_online' => true, 'ativo' => true, 'disponivel_app' => true,
         ]);
     }
 
@@ -697,11 +704,13 @@ class MobileTest extends TestCase
             ->assertOk()->assertJsonPath('data.nome', 'Maria Silva');
         $this->assertDatabaseHas('clientes', ['id' => $cliente->id, 'nome' => 'Maria Silva']);
 
-        $this->actingAs($this->user, 'sanctum')->deleteJson('/api/app/v1/perfil')
-            ->assertOk()->assertJsonPath('data.excluido', true);
-        // Encerrar a conta DESATIVA: o historico de pedidos do titular continua
-        // existindo, e o vinculo com o usuario do app e cortado.
-        $this->assertDatabaseHas('clientes', ['id' => $cliente->id, 'ativo' => false, 'user_id' => null]);
+        // P2-B-05: este usuário é COLABORADOR (setUp) — `users` é compartilhada
+        // com a equipe, e a exclusão pelo app nunca apaga conta de equipe. A
+        // exclusão do titular de verdade, linha a linha, está em
+        // ExclusaoDeContaLgpdTest.
+        $this->actingAs($this->user, 'sanctum')->deleteJson('/api/app/v1/perfil')->assertForbidden();
+        $this->assertDatabaseHas('users', ['id' => $this->user->id]);
+        $this->assertDatabaseHas('clientes', ['id' => $cliente->id, 'user_id' => $this->user->id, 'email' => 'maria@ex.com']);
     }
 
     public function test_multiplos_enderecos_com_favorito_unico(): void

@@ -29,6 +29,9 @@ class SuperAdminSeeder extends Seeder
         $admin->ativo = true;
         if (! $admin->exists) {
             $admin->password = Hash::make($senha);
+            // O primeiro admin é quem monta a plataforma; o default do banco é
+            // `suporte` (menor acesso) para quem nasce sem papel declarado.
+            $admin->papel = PlatformAdmin::PAPEL_DONO;
         }
         $admin->save();
     }

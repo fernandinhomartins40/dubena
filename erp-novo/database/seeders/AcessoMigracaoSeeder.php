@@ -66,6 +66,8 @@ class AcessoMigracaoSeeder extends Seeder
         $super->ativo = true;
         if (! $super->exists) {
             $super->password = Hash::make($senhaSuper);
+            // A migração é ação de dono (decisão 9); o default do banco é `suporte`.
+            $super->papel = PlatformAdmin::PAPEL_DONO;
         }
         $super->save();
 

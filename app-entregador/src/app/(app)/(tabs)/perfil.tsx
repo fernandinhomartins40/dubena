@@ -4,10 +4,8 @@ import { limpar as limparFila, precisamDeAtencao, quantidadePendente } from "@/h
 import { limparCaches } from "@/helpers/cacheLocal"
 import { useJornada } from "@/hooks/useJornada"
 import AuthService from "@/services/auth.service"
-import JornadaService from "@/services/jornada.service"
 import useAppStore from "@/store/appStore"
 import { fontSize, radius } from "@/styles/theme"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { router } from "expo-router"
 import { ChevronRight, FileText, LogOut, PlayCircle, PowerOff, Truck, Wallet } from "lucide-react-native"
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
@@ -21,19 +19,10 @@ export default function Perfil() {
     const { top } = useSafeAreaInsets()
     const user = useAppStore((s) => s.user)
     const logout = useAppStore((s) => s.logout)
-    const qc = useQueryClient()
     const { jornada, ativa } = useJornada()
 
-    const encerrar = useMutation({
-        mutationFn: () => JornadaService.Encerrar(null),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ["entregador"] }),
-    })
-
-    const confirmarEncerrar = () =>
-        Alert.alert("Encerrar jornada?", "Você deixará de receber novas entregas.", [
-            { text: "Não", style: "cancel" },
-            { text: "Encerrar", style: "destructive", onPress: () => encerrar.mutate() },
-        ])
+    // P2-C-13: encerrar passa pelo "Fechar o dia" (abertas, fila, dinheiro, km).
+    const confirmarEncerrar = () => router.push("/(app)/fechar-dia")
 
     const encerrarSessao = async () => {
         try {

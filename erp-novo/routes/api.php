@@ -71,6 +71,7 @@ use App\Http\Controllers\Api\Mobile\AppLojaController;
 use App\Http\Controllers\Api\Mobile\AppMissaoController;
 use App\Http\Controllers\Api\Mobile\AppPedidoController;
 use App\Http\Controllers\Api\Mobile\AppPerfilController;
+use App\Http\Controllers\Api\Mobile\AppTermosController;
 use App\Http\Controllers\Api\Mobile\AppSolicitacaoController;
 use App\Http\Controllers\Api\Mobile\MarketplaceController;
 use App\Http\Controllers\Api\PabxWebhookController;
@@ -82,6 +83,8 @@ use App\Http\Controllers\Api\SuperAdmin\MigracaoController as SuperAdminMigracao
 use App\Http\Controllers\Api\SuperAdmin\PainelController as SuperAdminPainelController;
 use App\Http\Controllers\Api\SuperAdmin\PlanoController as SuperAdminPlanoController;
 use App\Http\Controllers\Api\SuperAdmin\RevendaController as SuperAdminRevendaController;
+use App\Http\Controllers\Api\SuperAdmin\FaturaController as SuperAdminFaturaController;
+use App\Models\Saas\PlatformAdmin;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -125,6 +128,11 @@ Route::post('/app/v1/marketplace/empresas', [MarketplaceController::class, 'empr
 
 // Cidades atendidas pela plataforma (PÚBLICO) — P3. Catálogo de descoberta (rate-limited).
 Route::get('/app/v1/marketplace/cidades', [MarketplaceController::class, 'cidades'])
+    ->middleware('throttle:marketplace');
+
+// Termos do app (PÚBLICO) — PIE P2-B-07. Plataforma + revenda escolhida, lidos
+// e aceitos antes do login; o aceite segue no corpo do login/cadastro.
+Route::get('/app/v1/termos', [AppTermosController::class, 'vigentes'])
     ->middleware('throttle:marketplace');
 
 // Rotas autenticadas (Sanctum) + tenant resolvido + rate-limit por usuário (F13).
@@ -177,6 +185,9 @@ Route::middleware(['auth:sanctum', 'tenant', 'tenant.saas', 'licenca.rota', 'thr
         Route::get('empresas/{id}/fiscal/prontidao', [EmpresaConfigController::class, 'fiscalProntidao'])->whereNumber('id');
         Route::put('empresas/{id}/fiscal', [EmpresaConfigController::class, 'fiscalUpdate'])->whereNumber('id');
         // Integrações por empresa (multi-tenant) — PIX/cartão. Segredos write-only.
+        // PIE P2-B-07: termos de venda da revenda no app do consumidor (marketplace).
+        Route::get('empresas/{id}/termos-app', [EmpresaConfigController::class, 'termosApp'])->whereNumber('id');
+        Route::put('empresas/{id}/termos-app', [EmpresaConfigController::class, 'salvarTermosApp'])->whereNumber('id');
         Route::get('empresas/{id}/integracoes', [EmpresaConfigController::class, 'integracoes'])->whereNumber('id');
         Route::put('empresas/{id}/integracoes', [EmpresaConfigController::class, 'salvarIntegracoes'])->whereNumber('id');
 
@@ -186,6 +197,8 @@ Route::middleware(['auth:sanctum', 'tenant', 'tenant.saas', 'licenca.rota', 'thr
 
         // Assinatura/plano da empresa ativa (P2) — leitura. Gestão é do SuperAdmin (P4).
         Route::get('assinatura', [AssinaturaController::class, 'show']);
+        // PIE P2-A-05 (parte 3) — "Minhas faturas": o que a plataforma cobra da revenda.
+        Route::get('assinatura/faturas', [AssinaturaController::class, 'faturas']);
 
         // Cidades da plataforma (P3) — catálogo + vínculo empresa↔cidade.
         Route::get('cidades', [CidadeController::class, 'index']);
@@ -890,6 +903,10 @@ Route::middleware(['auth:sanctum', 'tenant', 'tenant.saas', 'licenca.rota', 'thr
             Route::get('jornada', [AppEntregadorController::class, 'jornadaAtual']);
             Route::post('jornada/iniciar', [AppEntregadorController::class, 'iniciarJornada']);
             Route::post('jornada/encerrar', [AppEntregadorController::class, 'encerrarJornada']);
+            // PIE P2-C-13: "Fechar o dia" — abertas e dinheiro esperado por forma.
+            Route::get('fechamento', [AppEntregadorController::class, 'fechamento']);
+            // PIE P2-C-03: formas que a revenda aceita na porta.
+            Route::get('condicoes-pagamento', [AppEntregadorController::class, 'condicoesPagamento']);
             Route::get('dashboard', [AppEntregadorController::class, 'dashboard']);
             Route::get('rota', [AppEntregadorController::class, 'rota']);
             Route::post('rota/iniciar', [AppEntregadorController::class, 'iniciarRota']);
@@ -1021,63 +1038,85 @@ Route::prefix('legado/nfweb')
 | superfície que cruza o sigilo entre empresas — por isso fica isolada aqui.
 */
 Route::prefix('superadmin')->group(function () {
+    // PIE decisão 9 — papel exigido por rota (`plataforma.papel`). Toda rota
+    // deste prefixo declara um, ou está na lista pública do guardião
+    // (`PapelDaPlataformaGuardiaoTest`): login e o retorno do PSP.
+    $dono = 'plataforma.papel:'.PlatformAdmin::PAPEL_DONO;
+    $todos = 'plataforma.papel:'.PlatformAdmin::PAPEL_DONO.','.PlatformAdmin::PAPEL_SUPORTE;
+
     Route::post('login', [SuperAdminAuthController::class, 'login'])->middleware('throttle:login');
 
+    // PIE P2-A-05 (parte 3) — retorno do PSP da PLATAFORMA (fatura paga). Público
+    // como o webhook PIX das revendas: autentica por segredo/HMAC da plataforma,
+    // fail-closed sem nenhum. Owner: a fatura é dado da plataforma. Sem throttle
+    // (o PSP reenvia em volume legítimo; ver CLAUDE.md).
+    Route::post('faturas/retorno', [SuperAdminFaturaController::class, 'retorno'])->middleware('plataforma.owner');
+
     // PIE P2-E-06 — cadastro do 2FA: aceita o token de cadastro (só senha).
-    Route::middleware(['auth:platform', 'throttle:login', 'plataforma.owner'])->group(function () {
+    Route::middleware(['auth:platform', 'throttle:login', 'plataforma.owner', $todos])->group(function () {
         Route::post('2fa/iniciar', [SuperAdminAuthController::class, 'iniciar2fa']);
         Route::post('2fa/confirmar', [SuperAdminAuthController::class, 'confirmar2fa']);
     });
 
-    Route::middleware(['auth:platform', 'plataforma.sessao', 'throttle:api', 'plataforma.owner'])->group(function () {
-        Route::post('logout', [SuperAdminAuthController::class, 'logout']);
-        Route::get('me', [SuperAdminAuthController::class, 'me']);
+    Route::middleware(['auth:platform', 'plataforma.sessao', 'throttle:api', 'plataforma.owner'])->group(function () use ($dono, $todos) {
+        // ── Dono e suporte: ver revendas, suspender/reativar com motivo, trilha.
+        Route::middleware($todos)->group(function () {
+            Route::post('logout', [SuperAdminAuthController::class, 'logout']);
+            Route::get('me', [SuperAdminAuthController::class, 'me']);
 
-        // Dashboard + auditoria cross-tenant.
-        Route::get('dashboard', [SuperAdminPainelController::class, 'dashboard']);
-        Route::get('auditoria', [SuperAdminPainelController::class, 'auditoria']);
+            // Dashboard + auditoria cross-tenant.
+            Route::get('dashboard', [SuperAdminPainelController::class, 'dashboard']);
+            Route::get('auditoria', [SuperAdminPainelController::class, 'auditoria']);
 
-        // PIE P2-A-01 — revenda nova pelo produto (tenant + empresa + dono +
-        // catálogo + assinatura numa transação). Substitui o JSON por console.
-        Route::post('revendas', [SuperAdminRevendaController::class, 'store']);
+            Route::get('empresas', [SuperAdminEmpresaController::class, 'index']);
+            Route::post('empresas/{id}/suspender', [SuperAdminEmpresaController::class, 'suspender'])->whereNumber('id');
+            Route::post('empresas/{id}/reativar', [SuperAdminEmpresaController::class, 'reativar'])->whereNumber('id');
+            Route::get('empresas/{id}/recursos', [SuperAdminEmpresaController::class, 'recursos'])->whereNumber('id');
+            // Tetos numéricos (F2-03): recurso diz "tem", limite diz "até quanto".
+            Route::get('empresas/{id}/limites', [SuperAdminEmpresaController::class, 'limites'])->whereNumber('id');
 
-        // Empresas (cross-tenant) — suspender/reativar, assinatura, overrides.
-        Route::get('empresas', [SuperAdminEmpresaController::class, 'index']);
-        Route::post('empresas/{id}/suspender', [SuperAdminEmpresaController::class, 'suspender'])->whereNumber('id');
-        Route::post('empresas/{id}/reativar', [SuperAdminEmpresaController::class, 'reativar'])->whereNumber('id');
-        Route::put('empresas/{id}/assinatura', [SuperAdminEmpresaController::class, 'definirAssinatura'])->whereNumber('id');
-        Route::put('empresas/{id}/assinatura/status', [SuperAdminEmpresaController::class, 'alterarStatus'])->whereNumber('id');
-        Route::get('empresas/{id}/recursos', [SuperAdminEmpresaController::class, 'recursos'])->whereNumber('id');
-        Route::put('empresas/{id}/override', [SuperAdminEmpresaController::class, 'override'])->whereNumber('id');
-        Route::delete('empresas/{id}/override/{chave}', [SuperAdminEmpresaController::class, 'removerOverride'])->whereNumber('id');
-        // Tetos numéricos (F2-03): recurso diz "tem", limite diz "até quanto".
-        Route::get('empresas/{id}/limites', [SuperAdminEmpresaController::class, 'limites'])->whereNumber('id');
-        Route::put('empresas/{id}/limite', [SuperAdminEmpresaController::class, 'limite'])->whereNumber('id');
-        Route::delete('empresas/{id}/limite/{chave}', [SuperAdminEmpresaController::class, 'removerLimite'])->whereNumber('id');
+            Route::get('planos', [SuperAdminPlanoController::class, 'index']);
+            Route::get('cidades', [SuperAdminPainelController::class, 'cidades']);
+        });
 
-        // Planos (catálogo global).
-        Route::get('planos', [SuperAdminPlanoController::class, 'index']);
-        Route::post('planos', [SuperAdminPlanoController::class, 'store']);
-        Route::put('planos/{id}', [SuperAdminPlanoController::class, 'update'])->whereNumber('id');
+        // ── Só o dono: revenda, plano, assinatura, faturamento, migração.
+        Route::middleware($dono)->group(function () {
+            // PIE P2-A-01 — revenda nova pelo produto (tenant + empresa + dono +
+            // catálogo + assinatura numa transação). Substitui o JSON por console.
+            Route::post('revendas', [SuperAdminRevendaController::class, 'store']);
 
-        // Ferramenta de MIGRAÇÃO de sistemas antigos. Cross-tenant por natureza
-        // (lê o banco legado inteiro e pode criar empresas), daí ficar aqui.
-        Route::get('migracoes', [SuperAdminMigracaoController::class, 'index']);
-        Route::post('migracoes', [SuperAdminMigracaoController::class, 'store']);
-        Route::get('migracoes/{id}', [SuperAdminMigracaoController::class, 'show'])->whereNumber('id');
-        Route::post('migracoes/{id}/conectar', [SuperAdminMigracaoController::class, 'conectar'])->whereNumber('id');
-        Route::post('migracoes/{id}/diagnosticar', [SuperAdminMigracaoController::class, 'diagnosticar'])->whereNumber('id');
-        Route::put('migracoes/{id}/mapeamento', [SuperAdminMigracaoController::class, 'mapeamento'])->whereNumber('id');
-        Route::post('migracoes/{id}/simular', [SuperAdminMigracaoController::class, 'simular'])->whereNumber('id');
-        Route::post('migracoes/{id}/executar', [SuperAdminMigracaoController::class, 'executar'])->whereNumber('id');
-        Route::get('migracoes/{id}/validar', [SuperAdminMigracaoController::class, 'validar'])->whereNumber('id');
-        Route::get('migracoes/{id}/descartes', [SuperAdminMigracaoController::class, 'descartes'])->whereNumber('id');
-        Route::get('migracoes/{id}/descartes.csv', [SuperAdminMigracaoController::class, 'descartesCsv'])->whereNumber('id');
+            Route::put('empresas/{id}/assinatura', [SuperAdminEmpresaController::class, 'definirAssinatura'])->whereNumber('id');
+            Route::put('empresas/{id}/assinatura/status', [SuperAdminEmpresaController::class, 'alterarStatus'])->whereNumber('id');
+            Route::put('empresas/{id}/override', [SuperAdminEmpresaController::class, 'override'])->whereNumber('id');
+            Route::delete('empresas/{id}/override/{chave}', [SuperAdminEmpresaController::class, 'removerOverride'])->whereNumber('id');
+            Route::put('empresas/{id}/limite', [SuperAdminEmpresaController::class, 'limite'])->whereNumber('id');
+            Route::delete('empresas/{id}/limite/{chave}', [SuperAdminEmpresaController::class, 'removerLimite'])->whereNumber('id');
 
-        // Cidades da plataforma (catálogo global).
-        Route::get('cidades', [SuperAdminPainelController::class, 'cidades']);
-        Route::post('cidades', [SuperAdminPainelController::class, 'cidadeStore']);
-        Route::put('cidades/{id}', [SuperAdminPainelController::class, 'cidadeUpdate'])->whereNumber('id');
-        Route::delete('cidades/{id}', [SuperAdminPainelController::class, 'cidadeDestroy'])->whereNumber('id');
+            // Planos (catálogo global).
+            Route::post('planos', [SuperAdminPlanoController::class, 'store']);
+            Route::put('planos/{id}', [SuperAdminPlanoController::class, 'update'])->whereNumber('id');
+
+            // PIE P2-A-05 (parte 3) — faturas da plataforma às revendas.
+            Route::get('faturas', [SuperAdminFaturaController::class, 'index']);
+
+            // Ferramenta de MIGRAÇÃO de sistemas antigos. Cross-tenant por natureza
+            // (lê o banco legado inteiro e pode criar empresas), daí ficar aqui.
+            Route::get('migracoes', [SuperAdminMigracaoController::class, 'index']);
+            Route::post('migracoes', [SuperAdminMigracaoController::class, 'store']);
+            Route::get('migracoes/{id}', [SuperAdminMigracaoController::class, 'show'])->whereNumber('id');
+            Route::post('migracoes/{id}/conectar', [SuperAdminMigracaoController::class, 'conectar'])->whereNumber('id');
+            Route::post('migracoes/{id}/diagnosticar', [SuperAdminMigracaoController::class, 'diagnosticar'])->whereNumber('id');
+            Route::put('migracoes/{id}/mapeamento', [SuperAdminMigracaoController::class, 'mapeamento'])->whereNumber('id');
+            Route::post('migracoes/{id}/simular', [SuperAdminMigracaoController::class, 'simular'])->whereNumber('id');
+            Route::post('migracoes/{id}/executar', [SuperAdminMigracaoController::class, 'executar'])->whereNumber('id');
+            Route::get('migracoes/{id}/validar', [SuperAdminMigracaoController::class, 'validar'])->whereNumber('id');
+            Route::get('migracoes/{id}/descartes', [SuperAdminMigracaoController::class, 'descartes'])->whereNumber('id');
+            Route::get('migracoes/{id}/descartes.csv', [SuperAdminMigracaoController::class, 'descartesCsv'])->whereNumber('id');
+
+            // Cidades da plataforma (catálogo global) — escrita.
+            Route::post('cidades', [SuperAdminPainelController::class, 'cidadeStore']);
+            Route::put('cidades/{id}', [SuperAdminPainelController::class, 'cidadeUpdate'])->whereNumber('id');
+            Route::delete('cidades/{id}', [SuperAdminPainelController::class, 'cidadeDestroy'])->whereNumber('id');
+        });
     });
 });

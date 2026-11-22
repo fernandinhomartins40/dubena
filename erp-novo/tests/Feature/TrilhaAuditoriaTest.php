@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Domain\Cliente\ClienteService;
+use App\Domain\Cliente\ExclusaoDeContaService;
 use App\Models\AuditLog;
 use App\Models\Cliente\Cliente;
 use App\Models\Empresa;
@@ -227,11 +227,12 @@ class TrilhaAuditoriaTest extends TestCase
     public function test_encerramento_pelo_titular_tem_acao_propria(): void
     {
         [$user, $empresa] = $this->suporte();
+        $titular = User::factory()->semPapel()->create(['empresa_id' => $empresa->id, 'grupo_id' => $empresa->grupo_id]);
         $cliente = Cliente::factory()->create([
-            'empresa_id' => $empresa->id, 'grupo_id' => $empresa->grupo_id, 'ativo' => true,
+            'empresa_id' => $empresa->id, 'grupo_id' => $empresa->grupo_id, 'ativo' => true, 'user_id' => $titular->id,
         ]);
 
-        app(ClienteService::class)->encerrarPeloTitular($cliente);
+        app(ExclusaoDeContaService::class)->excluirPeloTitular($cliente, $titular);
 
         $this->assertDatabaseHas('audit_logs', [
             'entidade' => 'clientes',

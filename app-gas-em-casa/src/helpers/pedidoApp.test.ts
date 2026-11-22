@@ -12,6 +12,7 @@ import {
     rotuloEndereco,
     textoConfirmaCancelamento,
     textoPrazoEntrega,
+    condicaoVigente,
     validadePix,
 } from "./pedidoApp"
 import { destinoDaNotificacao } from "./notificacao"
@@ -72,6 +73,26 @@ describe("PIX e cancelamento (P2-B-04)", () => {
             const a = acoesDoPedido({ id: 1, efeito, pagamento: { pix: true, pago: false } })
             expect(a.podePagarPix || a.podeCancelar).toBe(false)
         }
+    })
+
+    it("P2-B-06: a condição que saiu do init (revenda desligou no painel) não fica selecionada", () => {
+        const pix = { id: 2, descricao: "PIX" }
+        const dinheiro = { id: 5, descricao: "Dinheiro" }
+        expect(condicaoVigente([pix, dinheiro], dinheiro)).toBe(dinheiro)
+        expect(condicaoVigente([pix], dinheiro)).toBe(pix)
+        expect(condicaoVigente([], dinheiro)).toBeNull()
+        expect(condicaoVigente([dinheiro], null)).toBe(dinheiro)
+    })
+
+    it("com o entregador a caminho o cancelar continua e a confirmação diz que ele já saiu (dono, 21/11)", () => {
+        const emRota = { id: 1, efeito: "PENDENTE", situacao_papel: "EM_ROTA", pagamento: { pix: false, pago: false } }
+        expect(acoesDoPedido(emRota).podeCancelar).toBe(true)
+        expect(textoConfirmaCancelamento(emRota)).toMatch(/entregador já saiu/)
+        // Pago e em rota: avisa as duas coisas.
+        const pagoEmRota = { ...emRota, pagamento: { pix: true, pago: true } }
+        expect(textoConfirmaCancelamento(pagoEmRota)).toMatch(/entregador já saiu.*estorno/)
+        // Fora de rota, o texto não fala de entregador.
+        expect(textoConfirmaCancelamento({ ...emRota, situacao_papel: "NENHUM" })).not.toMatch(/entregador/)
     })
 
     it("em rota vem da marca declarada, não do texto (classe do P2-C-04)", () => {

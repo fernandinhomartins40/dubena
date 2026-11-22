@@ -70,6 +70,46 @@ class ValeGasService
         return $vale->refresh();
     }
 
+    /**
+     * Por que este vale NÃO pode ser aceito na porta, ou null se pode.
+     *
+     * PIE P2-C-02: só vale PAGO e dentro da validade. Uma regra só, usada pela
+     * consulta do app e pelo resgate na conclusão — se divergissem, o app diria
+     * "aceite" a um vale que a conclusão recusa.
+     */
+    public static function motivoRecusa(ValeGas $vale): ?string
+    {
+        return match (true) {
+            $vale->situacao === SituacaoValeGas::CANCELADO => 'Vale Gás cancelado.',
+            $vale->situacao === SituacaoValeGas::UTILIZADO || $vale->utilizado_em !== null => 'Vale Gás já utilizado anteriormente.',
+            $vale->situacao !== SituacaoValeGas::PAGO => 'Vale Gás ainda não pago ou expirado — não aceite.',
+            $vale->validade !== null && $vale->validade->lt(today()) => 'Vale Gás vencido em '.$vale->validade->format('d/m/Y').'.',
+            default => null,
+        };
+    }
+
+    /**
+     * Resgata o vale num pedido (PIE P2-C-02). Chamar DENTRO da transação da
+     * conclusão: o lock serializa dois entregadores com o mesmo código, e o
+     * segundo enxerga o UTILIZADO do primeiro; se a conclusão falhar depois, o
+     * resgate é desfeito junto.
+     */
+    public function resgatar(int $empresaId, string $codigo, int $pedidoId): ValeGas
+    {
+        $vale = ValeGas::query()
+            ->where('empresa_id', $empresaId)
+            ->where('codigo', trim($codigo))
+            ->lockForUpdate()
+            ->first();
+
+        $motivo = $vale === null ? 'Vale Gás não encontrado.' : self::motivoRecusa($vale);
+        if ($motivo !== null) {
+            throw ValidationException::withMessages(['vale_gas_codigo' => $motivo]);
+        }
+
+        return $this->mudarSituacao($vale, SituacaoValeGas::UTILIZADO, $pedidoId);
+    }
+
     private function gerarCodigo(): string
     {
         return 'VG-'.Str::upper(Str::random(8));

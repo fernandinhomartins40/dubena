@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Building2, Package, MapPin, ScrollText, LogOut, ShieldCheck,
-  Menu as MenuIcon, ChevronLeft, ChevronDown, Moon, Sun, DatabaseZap,
+  Menu as MenuIcon, ChevronLeft, ChevronDown, Moon, Sun, DatabaseZap, Receipt,
 } from 'lucide-react'
 import {
   Button, Tooltip,
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { useSaAuth } from './auth'
+import { ehDono } from './api'
 
 /**
  * Shell do SuperAdmin (P4) — MESMO layout do AppShell do ERP (sidebar escura com
@@ -29,14 +30,17 @@ interface NavItem {
   end?: boolean
   icon: ReactNode
   group: string
+  /** PIE decisão 9 — só o dono vê (o backend barra o suporte nessas rotas). */
+  soDono?: boolean
 }
 
 const NAV: NavItem[] = [
   { label: 'Dashboard', to: '/superadmin', end: true, icon: <LayoutDashboard size={18} />, group: 'Geral' },
   { label: 'Empresas', to: '/superadmin/empresas', icon: <Building2 size={18} />, group: 'Gestão' },
-  { label: 'Planos', to: '/superadmin/planos', icon: <Package size={18} />, group: 'Gestão' },
-  { label: 'Cidades', to: '/superadmin/cidades', icon: <MapPin size={18} />, group: 'Gestão' },
-  { label: 'Migração', to: '/superadmin/migracoes', icon: <DatabaseZap size={18} />, group: 'Gestão' },
+  { label: 'Planos', to: '/superadmin/planos', icon: <Package size={18} />, group: 'Gestão', soDono: true },
+  { label: 'Faturas', to: '/superadmin/faturas', icon: <Receipt size={18} />, group: 'Gestão', soDono: true },
+  { label: 'Cidades', to: '/superadmin/cidades', icon: <MapPin size={18} />, group: 'Gestão', soDono: true },
+  { label: 'Migração', to: '/superadmin/migracoes', icon: <DatabaseZap size={18} />, group: 'Gestão', soDono: true },
   { label: 'Auditoria', to: '/superadmin/auditoria', icon: <ScrollText size={18} />, group: 'Segurança' },
 ]
 
@@ -56,7 +60,8 @@ export function SaLayout({ children }: { children: ReactNode }) {
   const toggleGrupo = (g: string) => setRecolhidos((r) => ({ ...r, [g]: !r[g] }))
 
   const expandida = open || mobileOpen
-  const presentes = Array.from(new Set(NAV.map((i) => i.group)))
+  const nav = NAV.filter((i) => !i.soDono || ehDono(admin))
+  const presentes = Array.from(new Set(nav.map((i) => i.group)))
   const grupos = [
     ...ORDEM_GRUPOS.filter((g) => presentes.includes(g)),
     ...presentes.filter((g) => !ORDEM_GRUPOS.includes(g)),
@@ -84,7 +89,7 @@ export function SaLayout({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        {expandida && <ModuleFinder items={NAV} userKey={userKey} onNavigate={() => setMobileOpen(false)} />}
+        {expandida && <ModuleFinder items={nav} userKey={userKey} onNavigate={() => setMobileOpen(false)} />}
         <nav aria-label="Módulos" className={cn('flex-1 overflow-y-auto pb-4', expandida ? 'px-2 pt-2' : 'px-2 pt-3')}>
           {grupos.map((g, gi) => {
             const colapsado = expandida && recolhidos[g]
@@ -102,7 +107,7 @@ export function SaLayout({ children }: { children: ReactNode }) {
                   </button>
                 )}
                 <div className={cn('flex flex-col', expandida ? 'gap-0.5' : 'gap-1')}>
-                {!colapsado && NAV.filter((i) => i.group === g).map((i) => {
+                {!colapsado && nav.filter((i) => i.group === g).map((i) => {
                   const link = (
                     <NavLink
                       key={i.to}
@@ -185,7 +190,7 @@ export function SaLayout({ children }: { children: ReactNode }) {
         </header>
 
         <main id="conteudo-principal" tabIndex={-1} className="flex-1 overflow-auto">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6"><RouteTrail items={NAV} home="/superadmin" />{children}</div>
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6"><RouteTrail items={nav} home="/superadmin" />{children}</div>
         </main>
       </div>
     </div>

@@ -70,6 +70,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'plataforma.owner' => PlataformaEnxergaTodasAsEmpresas::class,
             // PIE P2-E-06 — o token de cadastro do 2FA não abre o painel.
             'plataforma.sessao' => \App\Http\Middleware\SessaoDeOperacaoDaPlataforma::class,
+            // PIE decisão 9 — dono × suporte, declarado por rota.
+            'plataforma.papel' => \App\Http\Middleware\PapelDaPlataforma::class,
         ]);
 
         // PIE R1-04 — sem isto `$request->ip()` era o IP do nginx do contêiner

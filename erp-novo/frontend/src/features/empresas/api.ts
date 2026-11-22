@@ -131,6 +131,32 @@ export function useSalvarIntegracoes(empresaId: number) {
   })
 }
 
+// ---- Termos do app do consumidor (PIE P2-B-07) ----
+export interface TermosApp {
+  empresa_id: number
+  nome: string
+  versao: string
+  titulo: string
+  texto: string
+  /** true = a revenda ainda não escreveu o dela; o app mostra o da plataforma */
+  padrao: boolean
+  publicado_em: string | null
+}
+export function useTermosApp(empresaId: number) {
+  return useQuery<TermosApp>({
+    queryKey: ['empresa-termos-app', empresaId],
+    queryFn: async () => (await api.get(`/empresas/${empresaId}/termos-app`)).data.data,
+    enabled: !!empresaId,
+  })
+}
+export function useSalvarTermosApp(empresaId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (texto: string) => (await api.put(`/empresas/${empresaId}/termos-app`, { texto })).data.data as TermosApp,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['empresa-termos-app', empresaId] }),
+  })
+}
+
 // ---- Grupos ----
 export interface GrupoItem { id: number; descricao: string; ativo: number }
 export function useGrupos() {

@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Api\Mobile;
 
 use App\Models\Cliente\Cliente;
+use App\Domain\Cobranca\PagamentoOnlineDoPedido;
 use App\Domain\Logistica\JornadaService;
+use App\Models\Financeiro\CondicaoPagamento;
+use App\Models\Pedido\PedidoComprovacao;
 use App\Domain\Logistica\RoteirizadorService;
 use App\Domain\Mobile\EntregaService;
 use App\Domain\Mobile\PedidoMobileService;
@@ -33,6 +36,7 @@ class AppEntregadorController extends Controller
         private EntregaService $entrega,
         private JornadaService $jornadas,
         private RoteirizadorService $roteirizador,
+        private PagamentoOnlineDoPedido $pagamentoOnline,
     ) {}
 
     /** GET /app/v1/entregador/rota — rota otimizada das entregas ativas (L5). */
@@ -102,14 +106,101 @@ class AppEntregadorController extends Controller
         return response()->json(['data' => $this->serializarJornada($jornada)], 201);
     }
 
-    /** POST /app/v1/entregador/jornada/encerrar — fecha a jornada (km final opcional). */
+    /**
+     * POST /app/v1/entregador/jornada/encerrar — fecha a jornada (km final opcional).
+     *
+     * PIE P2-C-13: com entrega ainda em aberto, só encerra com
+     * `confirmar_pendencias` — o entregador que vai embora com pedido na mão
+     * tem de ter visto isso no "Fechar o dia", não descoberto no caixa.
+     */
     public function encerrarJornada(Request $request): JsonResponse
     {
-        $d = $request->validate(['km_final' => 'nullable|integer|min:0']);
-        $jornada = $this->jornadas->exigirJornadaAtiva($request->user()->id);
+        $d = $request->validate([
+            'km_final' => 'nullable|integer|min:0',
+            'confirmar_pendencias' => 'nullable|boolean',
+        ]);
+        $user = $request->user();
+        $jornada = $this->jornadas->exigirJornadaAtiva($user->id);
+
+        $abertas = $this->entregasAbertas($user)->count();
+        if ($abertas > 0 && ! ($d['confirmar_pendencias'] ?? false)) {
+            abort(422, "Você ainda tem {$abertas} entrega(s) em aberto. Confirme para encerrar mesmo assim.");
+        }
+
         $encerrada = $this->jornadas->encerrar($jornada, $d['km_final'] ?? null);
 
         return response()->json(['data' => $this->serializarJornada($encerrada)]);
+    }
+
+    /** Pedidos em aberto atribuídos ao entregador (mesmo critério do dashboard). */
+    private function entregasAbertas($user)
+    {
+        return Pedido::query()
+            ->where('empresa_id', $user->empresa_id)
+            ->where('entregador_user_id', $user->id)
+            ->whereHas('situacao', fn ($q) => $q->where('efeito', EfeitoPedido::PENDENTE->value));
+    }
+
+    /**
+     * GET /app/v1/entregador/condicoes-pagamento — formas que o entregador pode
+     * registrar na porta (PIE P2-C-03): só as marcadas "aceita na entrega" pela
+     * revenda. A conclusão confere de novo; a lista é para a tela.
+     */
+    public function condicoesPagamento(Request $request): JsonResponse
+    {
+        $condicoes = CondicaoPagamento::withoutGrupo()
+            ->where('grupo_id', $request->user()->grupo_id)
+            ->where('ativo', true)
+            ->where('aceita_na_entrega', true)
+            ->orderBy('descricao')
+            ->get(['id', 'descricao', 'a_vista'])
+            ->map(fn (CondicaoPagamento $c) => ['id' => $c->id, 'descricao' => $c->descricao, 'a_vista' => (bool) $c->a_vista]);
+
+        return response()->json(['data' => $condicoes]);
+    }
+
+    /**
+     * GET /app/v1/entregador/fechamento — "Fechar o dia" (PIE P2-C-13).
+     *
+     * Entregas ainda abertas e o dinheiro que o entregador deve ter em mãos, por
+     * forma, somando as conclusões da jornada ativa (ou do dia, sem jornada): o
+     * que ficou é recebido − troco. A fila offline mora no aparelho; o app soma
+     * a dele. Conclusão de pedido depois cancelado não entra (o dinheiro voltou).
+     */
+    public function fechamento(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $jornada = $this->jornadas->jornadaAtiva($user->id);
+        $desde = $jornada?->iniciada_em ?? now()->startOfDay();
+
+        $abertas = $this->entregasAbertas($user)->with('cliente:id,nome')
+            ->orderBy('datahora')->get(['id', 'cliente_id', 'valor_venda'])
+            ->map(fn (Pedido $p) => ['id' => $p->id, 'cliente' => $p->cliente?->nome, 'valor_venda' => (float) $p->valor_venda]);
+
+        $porForma = PedidoComprovacao::query()
+            ->with('condicao:id,descricao')
+            ->where('empresa_id', $user->empresa_id)
+            ->where('entregador_user_id', $user->id)
+            ->where('created_at', '>=', $desde)
+            ->whereHas('pedido.situacao', fn ($q) => $q->where('efeito', EfeitoPedido::CONCLUIDO->value))
+            ->get()
+            ->groupBy(fn (PedidoComprovacao $c) => (int) $c->condicaopagamento_id)
+            ->map(fn ($grupo, $condId) => [
+                'condicao_id' => $condId ?: null,
+                'condicao' => $grupo->first()->condicao?->descricao ?? 'Sem forma registrada',
+                'entregas' => $grupo->count(),
+                'recebido' => round((float) $grupo->sum('valor_recebido'), 2),
+                'troco' => round((float) $grupo->sum('troco'), 2),
+                'em_maos' => round((float) $grupo->sum(fn ($c) => (float) $c->valor_recebido - (float) $c->troco), 2),
+            ])->values();
+
+        return response()->json(['data' => [
+            'desde' => $desde->toIso8601String(),
+            'jornada' => $this->serializarJornada($jornada),
+            'entregas_abertas' => $abertas,
+            'por_forma' => $porForma,
+            'total_em_maos' => round((float) $porForma->sum('em_maos'), 2),
+        ]]);
     }
 
     /** GET /app/v1/entregador/dashboard — resumo do dia. */
@@ -172,9 +263,16 @@ class AppEntregadorController extends Controller
         $pedidos = Pedido::query()
             ->where('empresa_id', $user->empresa_id)
             ->where('entregador_user_id', $user->id)
-            ->with([...Cliente::carregarComEndereco(), 'situacao:id,descricao,efeito,papel'])
+            ->with([...Cliente::carregarComEndereco(), 'situacao:id,descricao,efeito,papel', 'condicao:id,descricao'])
             ->orderByDesc('datahora')->limit(100)->get()
             ->map(fn (Pedido $p) => [
+                // PIE P2-C-03: a tela de conclusão começa pela forma combinada e
+                // não deixa trocar a de quem já pagou pelo app. `pago_online` só
+                // é consultado para pedido em aberto (é o único que se conclui).
+                'condicaopagamento_id' => $p->condicaopagamento_id,
+                'condicao' => $p->condicao?->descricao,
+                'pago_online' => $p->situacao?->efeito === EfeitoPedido::PENDENTE
+                    && $this->pagamentoOnline->confirmado($p) !== null,
                 'id' => $p->id,
                 'valor_venda' => (float) $p->valor_venda,
                 'situacao' => $p->situacao?->descricao,
@@ -299,6 +397,14 @@ class AppEntregadorController extends Controller
             'longitude' => 'nullable|numeric|between:-180,180',
             'foto' => 'nullable|image|max:8192',
             'assinatura' => 'nullable|image|max:4096',
+            // PIE P2-C-03. Opcionais AQUI de propósito: o reenvio de uma
+            // conclusão que já valeu (fila de app antigo) tem de devolver a
+            // comprovação, não 422. A exigência é do EntregaService, depois
+            // dessa checagem.
+            'condicaopagamento_id' => 'nullable|integer',
+            'valor_recebido' => 'nullable|numeric|min:0|max:99999999',
+            'troco' => 'nullable|numeric|min:0|max:99999999',
+            'vale_gas_codigo' => 'nullable|string|max:60',
         ]);
 
         $pedido = $this->pedidoDoEntregador($request, $id);

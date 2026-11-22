@@ -62,6 +62,16 @@ export function chaveDoPedido(
     return { chave: gerar(), assinatura }
 }
 
+/**
+ * P2-B-06: a condição escolhida só vale se ainda estiver no `init` (o servidor
+ * manda só as `disponivel_app`). A que saiu da lista — a revenda desligou no
+ * painel com o app aberto — daria 422 no pedido; cai para a primeira liberada.
+ */
+export function condicaoVigente<T extends Pick<CondicaoPagamento, "id">>(condicoes: T[], atual: T | null | undefined): T | null {
+    if (atual && condicoes.some((c) => c.id === atual.id)) return atual
+    return condicoes[0] ?? null
+}
+
 /** Resíduo de R2-02: só condição PIX abre a tela do PIX. */
 export function deveAbrirPix(condicao: Pick<CondicaoPagamento, "pix_online"> | null | undefined): boolean {
     return condicao?.pix_online === true
@@ -109,12 +119,23 @@ export function acoesDoPedido(order: PedidoAcompanhamento | null | undefined): A
     }
 }
 
-/** Texto da confirmação de cancelamento: pedido pago vira estorno manual (regra do dono, 29/10). */
+/**
+ * Texto da confirmação de cancelamento: pedido pago vira estorno manual (regra do dono, 29/10).
+ *
+ * Decisão do dono (21/11): com o entregador a caminho o "Cancelar" continua
+ * visível — o servidor aceita enquanto o efeito é PENDENTE —, mas a confirmação
+ * diz que ele já saiu, para o cliente não cancelar sem saber disso.
+ */
 export function textoConfirmaCancelamento(order: PedidoAcompanhamento | null | undefined): string {
+    const aCaminho = acoesDoPedido(order).emRota
+        ? "O entregador já saiu com o seu pedido e está a caminho. "
+        : ""
     if (order?.pagamento?.pago) {
-        return "Seu pagamento já foi confirmado. Ao cancelar, a revenda fará o estorno do valor. Deseja cancelar?"
+        return `${aCaminho}Seu pagamento já foi confirmado. Ao cancelar, a revenda fará o estorno do valor. Deseja cancelar?`
     }
-    return "Tem certeza que deseja cancelar este pedido?"
+    return aCaminho
+        ? `${aCaminho}Deseja mesmo cancelar?`
+        : "Tem certeza que deseja cancelar este pedido?"
 }
 
 const doisDigitos = (n: number) => String(n).padStart(2, "0")

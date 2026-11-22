@@ -67,6 +67,26 @@ export interface SaAdmin {
   nome: string
   email: string
   twofa_habilitado?: boolean
+  /** PIE decisão 9 — o backend decide por rota; aqui só se esconde o que ele barraria. */
+  papel?: 'dono' | 'suporte'
+}
+
+/** Só o dono mexe em revenda, plano, assinatura, faturamento e migração. */
+export const ehDono = (admin: SaAdmin | null | undefined): boolean => admin?.papel === 'dono'
+
+/** PIE P2-A-05 (parte 3) — fatura da plataforma a uma revenda. */
+export interface SaFatura {
+  id: number
+  competencia: string
+  valor: number
+  vencimento: string
+  situacao: 'aberta' | 'paga' | 'cancelada'
+  vencida: boolean
+  paga_em: string | null
+  valor_pago: number | null
+  empresa_id: number | null
+  empresa: string | null
+  plano: string | null
 }
 
 export interface SaDashboard {
@@ -167,6 +187,14 @@ export async function saMe(): Promise<SaAdmin> {
 export const useSaDashboard = () =>
   useQuery<SaDashboard>({ queryKey: ['sa', 'dashboard'], queryFn: async () => (await saApi.get('/dashboard')).data.data })
 
+export const useSaFaturas = (filtros: { competencia?: string; situacao?: string }) =>
+  useQuery<SaFatura[]>({
+    queryKey: ['sa', 'faturas', filtros.competencia ?? '', filtros.situacao ?? ''],
+    queryFn: async () => (await saApi.get('/faturas', {
+      params: Object.fromEntries(Object.entries(filtros).filter(([, v]) => v)),
+    })).data.data,
+  })
+
 export const useSaEmpresas = (q?: string) =>
   useQuery<SaEmpresa[]>({
     queryKey: ['sa', 'empresas', q ?? ''],
@@ -177,8 +205,9 @@ export function useSaEmpresaAcoes() {
   const qc = useQueryClient()
   const inval = () => qc.invalidateQueries({ queryKey: ['sa', 'empresas'] })
   return {
-    suspender: useMutation({ mutationFn: async (id: number) => (await saApi.post(`/empresas/${id}/suspender`)).data, onSuccess: inval }),
-    reativar: useMutation({ mutationFn: async (id: number) => (await saApi.post(`/empresas/${id}/reativar`)).data, onSuccess: inval }),
+    // PIE decisão 9: o motivo é obrigatório no backend e vai para a trilha.
+    suspender: useMutation({ mutationFn: async ({ id, motivo }: { id: number; motivo: string }) => (await saApi.post(`/empresas/${id}/suspender`, { motivo })).data, onSuccess: inval }),
+    reativar: useMutation({ mutationFn: async ({ id, motivo }: { id: number; motivo: string }) => (await saApi.post(`/empresas/${id}/reativar`, { motivo })).data, onSuccess: inval }),
     definirAssinatura: useMutation({
       mutationFn: async ({ id, ...body }: { id: number; plano_id: number; status?: string; trial_ate?: string | null }) =>
         (await saApi.put(`/empresas/${id}/assinatura`, body)).data,

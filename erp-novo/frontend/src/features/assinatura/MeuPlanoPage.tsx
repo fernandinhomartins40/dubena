@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, CircleSlash } from 'lucide-react'
 import { api } from '@/lib/api'
 import { AsyncState, Badge, Card, CardContent, CardHeader, CardTitle, PageHeader } from '@/components/ui'
+import { MinhasFaturas } from './MinhasFaturas'
 
 export interface MeuPlano {
   assinatura: null | {
@@ -73,6 +74,7 @@ export function MeuPlanoPage() {
           </CardContent>
         </Card>
       </div>
+      <div className="mt-4"><MinhasFaturas /></div>
     </AsyncState>
   </div>
 }

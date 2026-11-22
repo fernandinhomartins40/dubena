@@ -130,6 +130,12 @@ class TableClassificationManifestTest extends TestCase
             // revenda declarou ao fisco, com o custo dela.
             'inventarios_fiscais',
             'inventario_fiscal_itens',
+            // PIE P2-B-07 — aceite dos termos do app. COMPANY: é o cliente de
+            // UMA revenda aceitando os termos dela.
+            'termos_aceites',
+            // PIE P2-A-05 parte 3 — fatura da plataforma ao tenant. TENANT: é
+            // contrato do SaaS com a revenda; escrita só como owner.
+            'plataforma_faturas',
         ]);
 
         $entries = require dirname(__DIR__, 2).'/config/saas_table_classification.php';

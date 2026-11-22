@@ -109,7 +109,7 @@ class PieSegurancaRegressaoTest extends TestCase
 
         $sa = PlatformAdmin::factory()->create(['password' => Hash::make('super-123')]);
         $this->withToken($sa->createToken('t')->plainTextToken)
-            ->postJson("/api/superadmin/empresas/{$empresa->id}/suspender")->assertOk();
+            ->postJson("/api/superadmin/empresas/{$empresa->id}/suspender", ['motivo' => 'teste de regressão'])->assertOk();
 
         $this->app['auth']->forgetGuards();
         $this->app['auth']->shouldUse('web');

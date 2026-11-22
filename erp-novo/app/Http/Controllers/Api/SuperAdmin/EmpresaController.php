@@ -28,17 +28,21 @@ class EmpresaController extends Controller
     }
 
     /** POST /superadmin/empresas/{id}/suspender */
-    public function suspender(int $id): JsonResponse
+    public function suspender(Request $request, int $id): JsonResponse
     {
-        $this->service->suspenderEmpresa($id);
+        // PIE decisão 9: o suporte suspende, e por isso o porquê é obrigatório —
+        // é a trilha que permite ao dono conferir a decisão de outra pessoa.
+        $motivo = $request->validate(['motivo' => 'required|string|min:3|max:500'])['motivo'];
+        $this->service->suspenderEmpresa($id, $motivo);
 
         return response()->json(['message' => 'Empresa suspensa.']);
     }
 
     /** POST /superadmin/empresas/{id}/reativar */
-    public function reativar(int $id): JsonResponse
+    public function reativar(Request $request, int $id): JsonResponse
     {
-        $this->service->reativarEmpresa($id);
+        $motivo = $request->validate(['motivo' => 'required|string|min:3|max:500'])['motivo'];
+        $this->service->reativarEmpresa($id, $motivo);
 
         return response()->json(['message' => 'Empresa reativada.']);
     }

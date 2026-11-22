@@ -69,8 +69,10 @@ final class CatalogoInicialRevenda
 
         // Sem PIX online: cobrança PIX exige a credencial do PSP da própria
         // revenda (fail-closed). O dono liga quando cadastrar a dele.
-        $grupo(CondicaoPagamento::class, 'À vista', ['a_vista' => true, 'num_parcelas' => 1, 'intervalo_dias' => 0, 'dias_primeira' => 0]);
-        $grupo(CondicaoPagamento::class, 'A prazo 30 dias', ['a_vista' => false, 'num_parcelas' => 1, 'intervalo_dias' => 30, 'dias_primeira' => 30]);
+        $grupo(CondicaoPagamento::class, 'À vista', ['a_vista' => true, 'num_parcelas' => 1, 'intervalo_dias' => 0, 'dias_primeira' => 0]
+            + CondicaoPagamento::classificacaoInicial('À vista', true));
+        $grupo(CondicaoPagamento::class, 'A prazo 30 dias', ['a_vista' => false, 'num_parcelas' => 1, 'intervalo_dias' => 30, 'dias_primeira' => 30]
+            + CondicaoPagamento::classificacaoInicial('A prazo 30 dias', false));
 
         foreach ([['Depósito', TipoLocalEstoque::DEPOSITO], ['Loja', TipoLocalEstoque::LOJA], ['Veículo 01', TipoLocalEstoque::VEICULO]] as [$descricao, $tipo]) {
             Setor::firstOrCreate(

@@ -2,6 +2,7 @@ import React, { Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { SaAuthProvider, useSaAuth } from './auth'
 import { SaLayout } from './SaLayout'
+import { ehDono } from './api'
 
 /**
  * Bloco de rotas do SuperAdmin (P4) — ISOLADO da SPA de tenant.
@@ -20,19 +21,22 @@ const SaPlanosPage = lazyNamed(() => import('./SaPlanosPage'), 'SaPlanosPage')
 const SaCidadesPage = lazyNamed(() => import('./SaCidadesPage'), 'SaCidadesPage')
 const SaAuditoriaPage = lazyNamed(() => import('./SaAuditoriaPage'), 'SaAuditoriaPage')
 const SaMigracaoPage = lazyNamed(() => import('./SaMigracaoPage'), 'SaMigracaoPage')
+const SaFaturasPage = lazyNamed(() => import('./SaFaturasPage'), 'SaFaturasPage')
 
 const Splash = () => <div className="grid min-h-screen place-items-center text-muted-foreground">Carregando…</div>
 
 /** Exige admin de plataforma autenticado; envolve no SaLayout. */
-function Protegido({ children }: { children: React.ReactNode }) {
+function Protegido({ children, soDono }: { children: React.ReactNode; soDono?: boolean }) {
   const { admin, loading } = useSaAuth()
   if (loading) return <Splash />
   if (!admin) return <Navigate to="/superadmin/login" replace />
+  // PIE decisão 9 — o backend responde 403; aqui só não se abre a tela vazia.
+  if (soDono && !ehDono(admin)) return <Navigate to="/superadmin" replace />
   return <SaLayout>{children}</SaLayout>
 }
 
-const p = (el: React.ReactNode) => (
-  <Protegido><Suspense fallback={<Splash />}>{el}</Suspense></Protegido>
+const p = (el: React.ReactNode, soDono = false) => (
+  <Protegido soDono={soDono}><Suspense fallback={<Splash />}>{el}</Suspense></Protegido>
 )
 
 export function SaRoutes() {
@@ -42,9 +46,10 @@ export function SaRoutes() {
         <Route path="/superadmin/login" element={<Suspense fallback={<Splash />}><SaLoginPage /></Suspense>} />
         <Route path="/superadmin" element={p(<SaDashboardPage />)} />
         <Route path="/superadmin/empresas" element={p(<SaEmpresasPage />)} />
-        <Route path="/superadmin/planos" element={p(<SaPlanosPage />)} />
-        <Route path="/superadmin/cidades" element={p(<SaCidadesPage />)} />
-        <Route path="/superadmin/migracoes" element={p(<SaMigracaoPage />)} />
+        <Route path="/superadmin/planos" element={p(<SaPlanosPage />, true)} />
+        <Route path="/superadmin/cidades" element={p(<SaCidadesPage />, true)} />
+        <Route path="/superadmin/migracoes" element={p(<SaMigracaoPage />, true)} />
+        <Route path="/superadmin/faturas" element={p(<SaFaturasPage />, true)} />
         <Route path="/superadmin/auditoria" element={p(<SaAuditoriaPage />)} />
         <Route path="*" element={<Navigate to="/superadmin" replace />} />
       </Routes>

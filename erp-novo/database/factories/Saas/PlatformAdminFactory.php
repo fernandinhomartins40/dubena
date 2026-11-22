@@ -21,6 +21,12 @@ class PlatformAdminFactory extends Factory
             'password' => Hash::make('senha-correta-123'),
             'ativo' => true,
             'twofa_habilitado' => false,
+            'papel' => PlatformAdmin::PAPEL_DONO,
         ];
+    }
+
+    public function suporte(): static
+    {
+        return $this->state(['papel' => PlatformAdmin::PAPEL_SUPORTE]);
     }
 }

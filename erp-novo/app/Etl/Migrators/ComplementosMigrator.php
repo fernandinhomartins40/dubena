@@ -6,6 +6,7 @@ use App\Etl\Contracts\Migrator;
 use App\Etl\Support\MigrationContext;
 use App\Etl\Support\MigrationResult;
 use App\Etl\Support\PreservaIdsDoLegado;
+use App\Models\Financeiro\CondicaoPagamento;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -381,6 +382,10 @@ final class ComplementosMigrator implements Migrator
                 }
                 $canonicaDaDescricao[$chave] = (int) $r->id;
 
+                // O legado não tem flag "à vista": é à vista quando a
+                // condição tem uma parcela sem prazo.
+                $aVista = (int) ($r->num_parcelas ?? 1) <= 1
+                    && (int) ($r->dias_primeira ?? 0) === 0;
                 $lote[] = [
                     'id' => (int) $r->id,
                     'grupo_id' => $grupo,
@@ -388,13 +393,11 @@ final class ComplementosMigrator implements Migrator
                     'num_parcelas' => (int) ($r->num_parcelas ?? 1) ?: 1,
                     'intervalo_dias' => (int) ($r->intervalo ?? 30),
                     'dias_primeira' => (int) ($r->dias_primeira ?? 0),
-                    // O legado não tem flag "à vista": é à vista quando a
-                    // condição tem uma parcela sem prazo.
-                    'a_vista' => (int) ($r->num_parcelas ?? 1) <= 1
-                        && (int) ($r->dias_primeira ?? 0) === 0,
+                    'a_vista' => $aVista,
                     'ativo' => $this->booleano($r->ativo ?? '1'),
                     'created_at' => $r->created_at ?? null,
-                ];
+                    // Mesma regra da migration e do PedidosMigrator (21/11).
+                ] + CondicaoPagamento::classificacaoInicial($descricao, $aVista);
             }
             if ($this->destino()->table('condicaopagamentos')->count() === 0) {
                 $this->gravar($ctx, 'condicaopagamentos', $lote);

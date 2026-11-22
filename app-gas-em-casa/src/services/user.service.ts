@@ -1,5 +1,6 @@
 import Http from "@/helpers/http"
-import { PerfilCliente, Policy } from "@/types/types"
+import { PerfilCliente } from "@/types/types"
+import type { TermosVigentes } from "@/helpers/termos"
 
 /**
  * UserService (F1/F3b → ERP-NOVO). Login/cadastro reais por usuário (Firebase →
@@ -13,6 +14,8 @@ export interface AppLoginPayload {
     push_token?: string
     plataforma?: "ios" | "android"
     app_versao?: string
+    /** P2-B-07: versões aceitas na tela de termos; o servidor registra o aceite. */
+    termos?: { plataforma?: string; revenda?: string }
 }
 
 export interface AppCadastroPayload extends AppLoginPayload {
@@ -69,9 +72,13 @@ const StoreFcmToken = ({ token, plataforma }: { token: string; plataforma?: "ios
 /** P2-B-17: "Sair" revoga o token no servidor — antes ele valia até vencer. */
 const Logout = (): Promise<unknown> => Http.PrepareRequest("app/v1/logout", "POST")
 
-/** Termos/políticas — host externo (site institucional). */
-const GetPolicies = (): Promise<Policy[]> =>
-    Http.SendRequest("https://www.gasemcasa.com.br/termos.php?type=json", "GET")
+/**
+ * PIE P2-B-07: termos da plataforma e da revenda escolhida, servidos pelo ERP
+ * (antes: JSON no site do controlador antigo, outra empresa). Público — é lido
+ * antes do login.
+ */
+const GetTermos = (empresaId?: number | null): Promise<TermosVigentes> =>
+    Http.PrepareRequest(`app/v1/termos${empresaId ? `?empresa_id=${empresaId}` : ""}`, "GET", undefined, false)
 
 const UserService = {
     Login,
@@ -81,7 +88,7 @@ const UserService = {
     DeleteAccount,
     StoreFcmToken,
     Logout,
-    GetPolicies,
+    GetTermos,
 }
 
 export default UserService

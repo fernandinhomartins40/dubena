@@ -13,6 +13,7 @@ import Toast from "react-native-toast-message"
 import { useRouter } from "expo-router"
 import UserForm from "@/components/templates/UserForm"
 import { dataBrParaIso } from "@/helpers/dataNascimento"
+import { erroDeTermosVencidos, termosDoLogin } from "@/helpers/termos"
 import { getApp } from "@react-native-firebase/app"
 
 const app = getApp()
@@ -23,7 +24,7 @@ const app = getApp()
  * cliente + vincula o usuário e devolve o token Sanctum.
  */
 const NewUser = () => {
-    const { loginData, setToken, setUser, empresaAtiva } = useAppStore()
+    const { loginData, setToken, setUser, empresaAtiva, config } = useAppStore()
     const router = useRouter()
     const isDebug = APP.debug
     // F7: empresa da revenda escolhida no marketplace; build white-label é o default.
@@ -48,6 +49,11 @@ const NewUser = () => {
             router.replace("/(auth)/(tabs)/home")
         },
         onError: (err: any) => {
+            // P2-B-07: o texto dos termos mudou antes do envio — volta a eles.
+            if (erroDeTermosVencidos(err)) {
+                router.replace("/policies")
+                return
+            }
             Alert.alert("Oops..", err?.message ?? "Não foi possível concluir o cadastro.")
         },
     })
@@ -88,6 +94,7 @@ const NewUser = () => {
             mutate({
                 firebase_id_token: idToken,
                 empresa_id: empresaId,
+                termos: termosDoLogin(config.termosAceitos, empresaId),
                 nome: payload.nome,
                 cpf: payload.cpf || null,
                 datanascimento: dataBrParaIso(payload.datanascimento),

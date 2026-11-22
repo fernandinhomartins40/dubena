@@ -38,6 +38,8 @@ class PieEntregadorConclusaoReenvioTest extends TestCase
 
     private PedidoSituacao $pendente;
 
+    private \App\Models\Financeiro\CondicaoPagamento $dinheiro;
+
     private Setor $setor;
 
     private Produto $produto;
@@ -53,6 +55,8 @@ class PieEntregadorConclusaoReenvioTest extends TestCase
         app(EstoqueService::class)->entrada($this->setor->id, $this->produto->id, 100, 10);
         $this->pendente = PedidoSituacao::factory()->efeito(EfeitoPedido::PENDENTE)->create(['grupo_id' => $this->empresa->grupo_id]);
         PedidoSituacao::factory()->efeito(EfeitoPedido::CONCLUIDO)->create(['grupo_id' => $this->empresa->grupo_id]);
+        // PIE P2-C-03: a conclusão exige a forma de pagamento aceita na porta.
+        $this->dinheiro = \App\Models\Financeiro\CondicaoPagamento::create(['grupo_id' => $this->empresa->grupo_id, 'descricao' => 'Dinheiro', 'a_vista' => true, 'aceita_na_entrega' => true, 'ativo' => true]);
     }
 
     private function pedido(): Pedido
@@ -78,6 +82,10 @@ class PieEntregadorConclusaoReenvioTest extends TestCase
             ->withHeaders($headers)
             ->post("/api/app/v1/entregador/pedidos/{$p->id}/concluir", [
                 'recebido_por' => 'Ana',
+                // PIE P2-C-03: texto, como o FormData manda.
+                'condicaopagamento_id' => (string) $this->dinheiro->id,
+                'valor_recebido' => '100',
+                'troco' => '0',
                 'latitude' => '-25.39',
                 'longitude' => '-51.46',
                 'foto' => UploadedFile::fake()->image('abc.jpg'),

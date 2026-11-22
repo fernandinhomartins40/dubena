@@ -54,10 +54,10 @@ class SuperAdminSobRlsTest extends TestCase
             ->assertOk()->json('data'))->pluck('id');
         $this->assertContains($empresa, $ids->all());
 
-        $this->withToken($token)->postJson("/api/superadmin/empresas/{$empresa}/suspender")->assertOk();
+        $this->withToken($token)->postJson("/api/superadmin/empresas/{$empresa}/suspender", ['motivo' => 'teste sob rls'])->assertOk();
         $this->assertFalse((bool) $owner->table('empresas')->where('id', $empresa)->value('ativo'));
 
-        $this->withToken($token)->postJson("/api/superadmin/empresas/{$empresa}/reativar")->assertOk();
+        $this->withToken($token)->postJson("/api/superadmin/empresas/{$empresa}/reativar", ['motivo' => 'teste sob rls'])->assertOk();
         $this->assertTrue((bool) $owner->table('empresas')->where('id', $empresa)->value('ativo'));
     }
 }

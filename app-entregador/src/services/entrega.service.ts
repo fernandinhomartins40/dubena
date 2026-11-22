@@ -1,6 +1,6 @@
 import Http from "@/helpers/http"
 import { enviarFormularioOuEnfileirar, enviarOuEnfileirar } from "@/helpers/envioResiliente"
-import { PedidoEntrega } from "@/types/types"
+import { CondicaoPorta, PedidoEntrega } from "@/types/types"
 
 /**
  * EntregaService (P7) — ciclo da entrega pelo app do entregador, contra os
@@ -91,14 +91,32 @@ const Concluir = (
         recebido_por?: string
         latitude?: number | null
         longitude?: number | null
+        /** P2-C-03: forma, recebido e troco vão no MESMO formulário da fila, */
+        /** para o reenvio continuar com o mesmo conteúdo da chave. */
+        condicaopagamento_id: number
+        valor_recebido: string
+        troco: string
+        vale_gas_codigo?: string
     },
     arquivos: { foto?: ArquivoUpload | null; assinatura?: ArquivoUpload | null },
 ) =>
     enviarFormularioOuEnfileirar<{ data: { comprovacao_id: number; concluido: boolean } }>(
         `app/v1/entregador/pedidos/${pedidoId}/concluir`,
-        { recebido_por: dados.recebido_por, latitude: dados.latitude, longitude: dados.longitude },
+        {
+            recebido_por: dados.recebido_por,
+            latitude: dados.latitude,
+            longitude: dados.longitude,
+            condicaopagamento_id: dados.condicaopagamento_id,
+            valor_recebido: dados.valor_recebido,
+            troco: dados.troco,
+            vale_gas_codigo: dados.vale_gas_codigo,
+        },
         { foto: arquivos.foto, assinatura: arquivos.assinatura },
     )
+
+/** Formas que a revenda aceita na porta (P2-C-03). */
+const CondicoesPagamento = (): Promise<CondicaoPorta[]> =>
+    Http.PrepareRequest("app/v1/entregador/condicoes-pagamento", "GET")
 
 const EntregaService = {
     Pedidos,
@@ -108,6 +126,7 @@ const EntregaService = {
     Posicao,
     Ocorrencia,
     Concluir,
+    CondicoesPagamento,
 }
 
 export default EntregaService

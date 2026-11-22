@@ -159,7 +159,7 @@ class SuperAdminTest extends TestCase
         $token = $this->logar($this->admin());
         $empresa = Empresa::factory()->create(['ativo' => true]);
 
-        $this->withToken($token)->postJson("/api/superadmin/empresas/{$empresa->id}/suspender")->assertOk();
+        $this->withToken($token)->postJson("/api/superadmin/empresas/{$empresa->id}/suspender", ['motivo' => 'inadimplência'])->assertOk();
 
         $this->assertDatabaseHas('empresas', ['id' => $empresa->id, 'ativo' => false]);
         $this->assertDatabaseHas('platform_audit_logs', ['acao' => 'empresa.suspensa', 'empresa_id' => $empresa->id]);

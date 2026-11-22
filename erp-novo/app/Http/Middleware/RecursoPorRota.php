@@ -83,6 +83,7 @@ class RecursoPorRota
         'app/v1/cliente' => 'app_consumidor',         // porta: AppAuthController (login/cadastro)
         'app/v1/marketplace/empresas' => 'marketplace', // porta: MarketplaceService::empresasNoPonto
         'app/v1/marketplace/cidades' => 'plataforma',  // catálogo de cidades da plataforma
+        'app/v1/termos' => 'plataforma',               // P2-B-07: termos lidos antes do login
         'app/v1/init' => 'app_consumidor',
         'app/v1/produtos' => 'app_consumidor',
         'app/v1/cupom' => 'app_consumidor',

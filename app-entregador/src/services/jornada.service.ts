@@ -1,5 +1,5 @@
 import Http from "@/helpers/http"
-import { Dashboard, Jornada, Rota, VeiculoOpcao } from "@/types/types"
+import { Dashboard, Fechamento, Jornada, Rota, VeiculoOpcao } from "@/types/types"
 
 /**
  * JornadaService (L4) — turno do entregador contra `app/v1/entregador/*`. A jornada
@@ -23,9 +23,19 @@ const Iniciar = (payload: {
 }): Promise<Jornada> =>
     Http.PrepareRequest("app/v1/entregador/jornada/iniciar", "POST", payload)
 
-/** Encerra a jornada (km final opcional). */
-const Encerrar = (kmFinal?: number | null): Promise<Jornada> =>
-    Http.PrepareRequest("app/v1/entregador/jornada/encerrar", "POST", { km_final: kmFinal ?? null })
+/**
+ * Encerra a jornada (km final opcional). P2-C-13: com entrega em aberto o
+ * servidor só aceita com `confirmar_pendencias` — confirmado no "Fechar o dia".
+ */
+const Encerrar = (kmFinal?: number | null, confirmarPendencias = false): Promise<Jornada> =>
+    Http.PrepareRequest("app/v1/entregador/jornada/encerrar", "POST", {
+        km_final: kmFinal ?? null,
+        confirmar_pendencias: confirmarPendencias,
+    })
+
+/** "Fechar o dia": entregas abertas e dinheiro em mãos por forma (P2-C-13). */
+const obterFechamento = (): Promise<Fechamento> =>
+    Http.PrepareRequest("app/v1/entregador/fechamento", "GET")
 
 /** Resumo do dia. (nome difere do TIPO Dashboard — Babel rejeita colisão de binding) */
 const obterDashboard = (): Promise<Dashboard> =>
@@ -40,7 +50,7 @@ const iniciarRota = (): Promise<{ iniciados: number }> =>
     Http.PrepareRequest("app/v1/entregador/rota/iniciar", "POST")
 
 const JornadaService = {
-    Veiculos, Atual, Iniciar, Encerrar,
+    Veiculos, Atual, Iniciar, Encerrar, Fechamento: obterFechamento,
     Dashboard: obterDashboard, Rota: obterRota, IniciarRota: iniciarRota,
 }
 

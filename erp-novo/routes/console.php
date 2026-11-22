@@ -18,6 +18,11 @@ Artisan::command('inspire', function () {
 // ativo, e a carência que acabou ontem suspende antes do expediente.
 Schedule::command('saas:assinatura:ciclo')->dailyAt('00:10')->withoutOverlapping(60);
 
+// Fatura da plataforma (PIE P2-A-05, parte 3) — dia 1, 01:00, depois do ciclo.
+// Idempotente por (assinatura, competência): reexecutar à mão depois de uma
+// falha do PSP só emite o que faltou.
+Schedule::command('saas:fatura:emitir')->monthlyOn(1, '01:00')->withoutOverlapping(60);
+
 // Alertas diários (estoque baixo) — 07:00.
 Schedule::command('notify:alertas')->dailyAt('07:00')->withoutOverlapping();
 
@@ -66,6 +71,9 @@ Schedule::command('logistica:gerar-missoes')->everyTenMinutes()->withoutOverlapp
 // da vigilancia do comodato (04:00) e depois do backup (03:15 no cron do host),
 // para que o dia apagado ja tenha sido salvo pelo menos uma vez.
 Schedule::command('monitora:expurgar-posicoes')->dailyAt('03:30')->withoutOverlapping(60);
+
+// LGPD (P2-B-05): fim da guarda fiscal de quem excluiu a conta pelo app — 03:45.
+Schedule::command('lgpd:expirar-retencao-fiscal')->dailyAt('03:45')->withoutOverlapping(30);
 
 // Vigilância do comodato — segunda 04:00. Semanal e não diária de propósito: o
 // giro se mede em janela de 180 dias, e a variação de um dia para o outro é

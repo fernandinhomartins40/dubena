@@ -4,6 +4,7 @@ namespace App\Domain\Saas;
 
 use App\Models\Saas\Assinatura;
 use App\Models\Saas\AssinaturaEvento;
+use App\Models\Saas\FaturaPlataforma;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -75,6 +76,7 @@ class CicloDeVidaAssinatura
      *  - trial com `trial_ate` passado → suspensa;
      *  - ativa com `fim` passado → em atraso (o contrato não foi renovado;
      *    entra na carência em vez de cortar no dia seguinte ao fim);
+     *  - ativa com fatura da plataforma vencida em aberto → em atraso;
      *  - em atraso além da carência → suspensa.
      *
      * @return list<array{id: int, de: string, para: string}>
@@ -87,6 +89,10 @@ class CicloDeVidaAssinatura
         $regras = [
             [SituacaoAssinatura::TRIAL, SituacaoAssinatura::SUSPENSA, fn ($q) => $q->whereNotNull('trial_ate')->where('trial_ate', '<', $hoje), 'trial vencido'],
             [SituacaoAssinatura::ATIVA, SituacaoAssinatura::EM_ATRASO, fn ($q) => $q->whereNotNull('fim')->where('fim', '<', $hoje), 'contrato vencido sem renovação'],
+            // P2-A-05 parte 3: fatura da plataforma vencida e não paga abre a
+            // carência — a revenda segue operando até ela acabar (regra abaixo).
+            [SituacaoAssinatura::ATIVA, SituacaoAssinatura::EM_ATRASO, fn ($q) => $q->whereIn('id', FaturaPlataforma::query()
+                ->select('assinatura_id')->where('situacao', FaturaPlataforma::ABERTA)->where('vencimento', '<', $hoje)), 'fatura da plataforma vencida'],
             // `<` e não `<=`: o último dia da carência ainda libera tudo
             // (`Assinatura::vigente`); a suspensão é no dia seguinte.
             [SituacaoAssinatura::EM_ATRASO, SituacaoAssinatura::SUSPENSA, fn ($q) => $q->whereNotNull('em_atraso_desde')->where('em_atraso_desde', '<', $limiteDoAtraso), 'carência esgotada'],

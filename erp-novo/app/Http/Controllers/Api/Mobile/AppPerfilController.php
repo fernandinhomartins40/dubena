@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Mobile;
 
 use App\Domain\Cliente\ClienteService;
+use App\Domain\Cliente\ExclusaoDeContaService;
 use App\Domain\Mobile\EnderecoMobileService;
 use App\Http\Controllers\Api\Mobile\Concerns\ResolveClienteDoApp;
 use App\Http\Controllers\Controller;
@@ -58,23 +59,18 @@ class AppPerfilController extends Controller
     }
 
     /**
-     * DELETE /app/v1/perfil — encerra a conta do cliente e revoga os tokens.
+     * DELETE /app/v1/perfil — exclusão da conta pelo titular (LGPD, PIE P2-B-05).
      *
-     * DESATIVA em vez de apagar. Apagar era inviável de qualquer forma: com
-     * pedido no histórico, pedidos.cliente_id (restrictOnDelete) derrubava o
-     * request com erro 500 — o titular pedia a exclusão e recebia falha.
+     * Anonimiza o cadastro e apaga o usuário do app; o que fica e por quê está
+     * em `ExclusaoDeContaService`. A linha de `clientes` não é apagada:
+     * `pedidos.cliente_id` é restrictOnDelete e o pedido é registro da revenda.
      *
-     * A desativação aqui NÃO passa pela trava de pendência financeira: o
-     * titular tem direito de encerrar a conta, e o título em aberto continua
-     * existindo e cobrável pelo ERP.
+     * NÃO passa pela trava de pendência financeira: o titular tem direito de
+     * excluir a conta, e o título em aberto continua existindo no ERP.
      */
-    public function excluirConta(Request $request, ClienteService $clientes): JsonResponse
+    public function excluirConta(Request $request, ExclusaoDeContaService $exclusao): JsonResponse
     {
-        $cliente = $this->clienteDoUsuario($request);
-        $user = $request->user();
-
-        $clientes->encerrarPeloTitular($cliente);
-        $user->tokens()->delete(); // revoga o acesso imediatamente
+        $exclusao->excluirPeloTitular($this->clienteDoUsuario($request), $request->user());
 
         return response()->json(['data' => ['excluido' => true]]);
     }

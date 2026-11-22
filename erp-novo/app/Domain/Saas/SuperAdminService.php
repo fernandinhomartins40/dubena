@@ -67,25 +67,25 @@ class SuperAdminService
     }
 
     /** Suspende (desativa) uma empresa — bloqueia login/uso de todos os seus usuários. */
-    public function suspenderEmpresa(int $empresaId): Empresa
+    public function suspenderEmpresa(int $empresaId, ?string $motivo = null): Empresa
     {
         $empresa = Empresa::query()->findOrFail($empresaId);
         $antes = ['ativo' => (bool) $empresa->ativo];
         $empresa->forceFill(['ativo' => false])->save();
 
-        $this->auditoria->registrar('empresa.suspensa', $empresaId, 'empresas', $empresaId, $antes, ['ativo' => false]);
+        $this->auditoria->registrar('empresa.suspensa', $empresaId, 'empresas', $empresaId, $antes, ['ativo' => false], $motivo);
 
         return $empresa->refresh();
     }
 
     /** Reativa uma empresa suspensa. */
-    public function reativarEmpresa(int $empresaId): Empresa
+    public function reativarEmpresa(int $empresaId, ?string $motivo = null): Empresa
     {
         $empresa = Empresa::query()->findOrFail($empresaId);
         $antes = ['ativo' => (bool) $empresa->ativo];
         $empresa->forceFill(['ativo' => true])->save();
 
-        $this->auditoria->registrar('empresa.reativada', $empresaId, 'empresas', $empresaId, $antes, ['ativo' => true]);
+        $this->auditoria->registrar('empresa.reativada', $empresaId, 'empresas', $empresaId, $antes, ['ativo' => true], $motivo);
 
         return $empresa->refresh();
     }

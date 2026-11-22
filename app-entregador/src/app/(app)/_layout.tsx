@@ -35,6 +35,7 @@ export default function AppLayout() {
         >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="iniciar-jornada" options={{ title: "Iniciar jornada" }} />
+            <Stack.Screen name="fechar-dia" options={{ title: "Fechar o dia" }} />
             <Stack.Screen name="navegacao" options={{ headerShown: false }} />
             <Stack.Screen name="pedido/[id]/index" options={{ title: "Entrega" }} />
             <Stack.Screen name="pedido/[id]/ocorrencia" options={{ title: "Registrar ocorrência" }} />

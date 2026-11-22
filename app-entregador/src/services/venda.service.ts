@@ -122,8 +122,12 @@ export interface ValeGasVerificado {
     validade: string | null
 }
 
-/** Valida o vale pelo codigo de barras (porta o GasdeBolso do MovelApp). */
-const VerificarValeGas = (codigo: string): Promise<{ data: ValeGasVerificado }> =>
+/**
+ * Valida o vale pelo codigo de barras (porta o GasdeBolso do MovelApp).
+ * O nucleo HTTP ja desembrulha o `{ data }`: tipado como `{ data }`, a tela
+ * lia `r.data` (undefined) e o vale BOM nunca aparecia (achado da C1, 21/11).
+ */
+const VerificarValeGas = (codigo: string): Promise<ValeGasVerificado> =>
     Http.PrepareRequest("app/v1/entregador/vale-gas/verificar", "POST", { codigo })
 
 export interface RelatorioVendas {

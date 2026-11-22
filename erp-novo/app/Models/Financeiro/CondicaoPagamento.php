@@ -19,8 +19,25 @@ class CondicaoPagamento extends CadastroApoio
 
     protected $fillable = [
         'tenant_account_id', 'grupo_id', 'descricao', 'num_parcelas', 'intervalo_dias',
-        'dias_primeira', 'a_vista', 'pix_online', 'ativo',
+        'dias_primeira', 'a_vista', 'pix_online', 'aceita_na_entrega', 'disponivel_app', 'ativo',
     ];
+
+    /**
+     * Classificação INICIAL de `aceita_na_entrega`/`disponivel_app` (decisão do
+     * dono, 21/11), usada pela migration e pelo ETL — os dois têm de concordar.
+     * Depois dela quem manda é o cadastro no painel.
+     *
+     * Na porta: à vista, ou forma que se paga na hora (dinheiro, PIX, cartão).
+     * No app do consumidor: só à vista — a prazo é crédito que exige aprovação.
+     *
+     * @return array{aceita_na_entrega: bool, disponivel_app: bool}
+     */
+    public static function classificacaoInicial(string $descricao, bool $aVista): array
+    {
+        $formaDePorta = preg_match('/dinheiro|pix|cart[aã]o|d[eé]bito|cr[eé]dito/u', mb_strtolower($descricao)) === 1;
+
+        return ['aceita_na_entrega' => $aVista || $formaDePorta, 'disponivel_app' => $aVista];
+    }
 
     /**
      * Condição não se apaga, desativa-se: pedidos, títulos, alçadas e a config
@@ -44,6 +61,8 @@ class CondicaoPagamento extends CadastroApoio
             'dias_primeira' => 'integer',
             'a_vista' => 'boolean',
             'pix_online' => 'boolean',
+            'aceita_na_entrega' => 'boolean',
+            'disponivel_app' => 'boolean',
             'ativo' => 'boolean',
         ];
     }

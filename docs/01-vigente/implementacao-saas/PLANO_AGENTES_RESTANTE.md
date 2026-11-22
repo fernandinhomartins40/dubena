@@ -89,7 +89,16 @@ Regras comuns a todos (repetidas no prompt de cada um):
 | A2 | **concluído** | `26fecae5` |
 | A3 | **concluído** | `9e543eac` |
 | B1 | **concluído** | `900ea661` |
-| C1–C4 | aguardando decisões do dono | — |
+| C1, C2, C3, C5 | **lançados em 21/11** — o dono aprovou todas as recomendações e escolheu **app único (marketplace)** | — |
+| C4 | aguardando decisão (telefonia multi-revenda) | — |
+
+Divisão da onda 3:
+- **C1:** pagamento na entrega e "Fechar o dia".
+  - Também é dono dos dois campos novos da condição de pagamento: `aceita_na_entrega` e `disponivel_app`.
+- **C2:** formas de pagamento no app (consome `disponivel_app`), termos por revenda no modelo marketplace, cancelar com entregador a caminho, exclusão de conta LGPD.
+- **C3:** papéis da plataforma e faturamento da plataforma.
+  - O PSP ainda não foi escolhido: driver fake em homologação e fail-closed em produção sem credencial.
+- **C5:** permissões próprias do RH (saúde e remuneração) e contraste da cor da marca.
 
 Verificação conjunta depois da B1: suíte 2145/0, Pg/RLS 37/37 sem skip, SPA 194/194.
 

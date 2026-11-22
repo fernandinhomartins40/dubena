@@ -9,6 +9,7 @@ use App\Etl\Invariants\IntegrityInvariant;
 use App\Etl\Support\MigrationContext;
 use App\Etl\Support\MigrationResult;
 use App\Etl\Support\PreservaIdsDoLegado;
+use App\Models\Financeiro\CondicaoPagamento;
 
 /**
  * N4 — migra operações/situações de pedido, pedidos e itens.
@@ -339,6 +340,10 @@ final class PedidosMigrator implements Migrator
             }
             $canonicaDaDescricao[$chave] = (int) $r->id;
 
+            // O legado não tem flag "à vista": é à vista quando a condição
+            // tem uma parcela sem prazo.
+            $aVista = (int) ($r->num_parcelas ?? 1) <= 1
+                && (int) ($r->dias_primeira ?? 0) === 0;
             $lote[] = [
                 'id' => (int) $r->id,
                 'grupo_id' => $grupo,
@@ -346,13 +351,12 @@ final class PedidosMigrator implements Migrator
                 'num_parcelas' => (int) ($r->num_parcelas ?? 1) ?: 1,
                 'intervalo_dias' => (int) ($r->intervalo ?? 30),
                 'dias_primeira' => (int) ($r->dias_primeira ?? 0),
-                // O legado não tem flag "à vista": é à vista quando a condição
-                // tem uma parcela sem prazo.
-                'a_vista' => (int) ($r->num_parcelas ?? 1) <= 1
-                    && (int) ($r->dias_primeira ?? 0) === 0,
+                'a_vista' => $aVista,
                 'ativo' => ! in_array((string) ($r->ativo ?? '1'), ['0', '', 'N', 'n'], true),
                 'created_at' => $r->created_at ?? null,
-            ];
+                // Mesma regra da migration: a carga roda depois dela, com a
+                // tabela vazia, e entraria com tudo desligado (21/11).
+            ] + CondicaoPagamento::classificacaoInicial($descricao, $aVista);
         }
 
         if (! $jaCarregada && $lote !== [] && ! $ctx->dryRun) {

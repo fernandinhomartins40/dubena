@@ -62,6 +62,8 @@ $register([
     'plano_recurso',
     'planos',
     'planos_conta',
+    // PIE P2-A-05 (parte 3) — fatura da plataforma ao tenant; escrita só como owner.
+    'plataforma_faturas',
     'recurso_overrides',
     'tenant_accounts',
     'tenant_memberships',
@@ -245,6 +247,8 @@ $register([
     'taxas_entrega',
     'telefonia_chamadas',
     'telefonia_ligacoes',
+    // PIE P2-B-07 — aceite dos termos do app (plataforma e revenda) por cliente.
+    'termos_aceites',
     'transportadoras',
     'vale_gas',
     'vale_gas_vendas',

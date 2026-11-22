@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Mobile;
 
 use App\Domain\Mobile\ClienteAuthService;
 use App\Domain\Mobile\Exceptions\FirebaseTokenInvalido;
+use App\Domain\Mobile\TermosAppService;
 use App\Domain\Rh\VinculoColaborador;
 use App\Domain\Saas\LicencaService;
 use App\Domain\Seguranca\LoginSeguranca;
@@ -40,6 +41,17 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 class AppAuthController extends Controller
 {
+    /**
+     * PIE P2-B-07: as versões dos termos que o app mostrou e o consumidor aceitou
+     * antes do login (`GET app/v1/termos`). Opcional enquanto houver build antigo
+     * do app em circulação; quando vier, tem de ser a versão vigente.
+     */
+    private const REGRAS_TERMOS = [
+        'termos' => 'sometimes|array:plataforma,revenda',
+        'termos.plataforma' => 'nullable|string|max:64',
+        'termos.revenda' => 'nullable|string|max:64',
+    ];
+
     public function __construct(
         private LoginSeguranca $seguranca,
         private VerificadorDoisFatores $doisFatores,
@@ -60,10 +72,12 @@ class AppAuthController extends Controller
                 'push_token' => 'nullable|string|max:255',
                 'plataforma' => 'nullable|string|max:12',
                 'app_versao' => 'nullable|string|max:20',
+                ...self::REGRAS_TERMOS,
             ]);
 
             // PIE P2-A-03: o app do consumidor é recurso do plano da revenda.
             app(LicencaService::class)->exigir('app_consumidor', (int) $d['empresa_id']);
+            app(TermosAppService::class)->conferir((int) $d['empresa_id'], $d['termos'] ?? []);
 
             try {
                 $user = $auth->autenticar([
@@ -74,6 +88,7 @@ class AppAuthController extends Controller
                 return response()->json(['message' => $e->getMessage()], 401);
             }
 
+            app(TermosAppService::class)->registrarAceite($user, (int) $d['empresa_id'], $d['termos'] ?? [], $d['app_versao'] ?? null);
             $this->registrarDeviceDoLogin($user, $d);
             // F3 (segurança): ability de PAPEL no token — rotas de entregador exigem
             // role:entregador (middleware approle), este token não as alcança.
@@ -369,10 +384,12 @@ class AppAuthController extends Controller
             'push_token' => 'nullable|string|max:255',
             'plataforma' => 'nullable|string|max:12',
             'app_versao' => 'nullable|string|max:20',
+            ...self::REGRAS_TERMOS,
         ]);
 
         // Antes de criar o cliente: cadastro é irreversível.
         app(LicencaService::class)->exigir('app_consumidor', (int) $d['empresa_id']);
+        app(TermosAppService::class)->conferir((int) $d['empresa_id'], $d['termos'] ?? []);
 
         try {
             $user = $auth->cadastrar($d);
@@ -380,6 +397,7 @@ class AppAuthController extends Controller
             return response()->json(['message' => $e->getMessage()], 401);
         }
 
+        app(TermosAppService::class)->registrarAceite($user, (int) $d['empresa_id'], $d['termos'] ?? [], $d['app_versao'] ?? null);
         $this->registrarDeviceDoLogin($user, $d);
         $token = $user->createToken('app-cliente-'.($d['device_id'] ?? 'mobile'), ['role:cliente'])->plainTextToken;
 

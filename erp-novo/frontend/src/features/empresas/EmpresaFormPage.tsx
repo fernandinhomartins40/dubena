@@ -9,6 +9,7 @@ import {
 import { ConfigTab } from './ConfigTab'
 import { CertificadoSection } from './CertificadoSection'
 import { IntegracoesSection } from './IntegracoesSection'
+import { TermosAppSection } from './TermosAppSection'
 import { useResourceForm } from '@/lib/useResourceForm'
 import { useEmpresa, useSalvarEmpresa } from './api'
 import { ContadorCampos, FiscalCampos, ProntidaoFiscal, cadastroFiscal, useFiscalDaEmpresa } from './FiscalDaEmpresa'
@@ -93,6 +94,7 @@ export function EmpresaFormPage() {
           <TabsTrigger value="fiscal">Fiscal / NF-e</TabsTrigger>
           <TabsTrigger value="contador">Contador</TabsTrigger>
           {editId && <TabsTrigger value="integracoes">Integrações</TabsTrigger>}
+          {editId && <TabsTrigger value="termos-app">Termos do app</TabsTrigger>}
           {editId && <TabsTrigger value="config">Configurações</TabsTrigger>}
         </TabsList>
 
@@ -164,6 +166,14 @@ export function EmpresaFormPage() {
             <ContadorCampos ctl={fiscal} />
           </CardContent></Card>
         </TabsContent>
+
+        {editId && (
+          <TabsContent value="termos-app">
+            <Card><CardContent className="pt-6">
+              <TermosAppSection empresaId={editId} />
+            </CardContent></Card>
+          </TabsContent>
+        )}
 
         {editId && <TabsContent value="config"><ConfigTab empresaId={editId} /></TabsContent>}
       </Tabs>

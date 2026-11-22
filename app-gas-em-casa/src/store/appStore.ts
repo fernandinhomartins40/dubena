@@ -2,11 +2,17 @@ import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
 import { zustandStorage } from "./storage"
 import { OnlinePaymentTries, User } from "@/types/types"
+import type { TermosAceitos } from "@/helpers/termos"
 
 type Config = {
     permissions: boolean
     token: string
-    termsAccepted: boolean
+    /**
+     * P2-B-07: versões aceitas (plataforma + por revenda). Substitui o antigo
+     * `termsAccepted: boolean`, que valia para qualquer texto e qualquer revenda —
+     * inclusive o do controlador antigo. Quem tinha só o booleano aceita de novo.
+     */
+    termosAceitos?: TermosAceitos
 }
 
 type LoginData = {
@@ -57,7 +63,6 @@ const useAppStore = create<AppStore>()(
             config: {
                 permissions: false,
                 token: "",
-                termsAccepted: false,
             },
             loginData: {
                 name: "",

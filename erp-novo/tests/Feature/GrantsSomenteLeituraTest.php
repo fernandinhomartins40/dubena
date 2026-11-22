@@ -65,11 +65,15 @@ class GrantsSomenteLeituraTest extends TestCase
     {
         return [
             'catálogo-modelo da plataforma' => ['plano_conta_modelos', ['SELECT']],
+            // PIE P2-A-05 (parte 3): a revenda não pode marcar a própria fatura como paga.
+            'fatura da plataforma' => ['plataforma_faturas', ['SELECT']],
 
             // Os casos do meio: escrevem, não apagam.
             'consumo de integração' => ['integracao_consumos', ['SELECT', 'INSERT', 'UPDATE']],
             'uso das pontes legadas' => ['ponte_usos', ['SELECT', 'INSERT', 'UPDATE']],
             'retrato da fonte legada' => ['conversao_snapshots', ['SELECT', 'INSERT', 'UPDATE']],
+            // O aceite de termos é prova (C2, rodada 4): só lê e acrescenta.
+            'aceite de termos do app' => ['termos_aceites', ['SELECT', 'INSERT']],
 
             // As `conversao_*` mantêm escrita DE PROPÓSITO. Ver a nota abaixo:
             // quem escreve nelas é `RegistroDaConversao`, pela conexão default

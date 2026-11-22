@@ -4,17 +4,16 @@ import type { PedidoEntrega } from "@/types/types"
 import { COLORS } from "@/constants/app"
 import { useJornada } from "@/hooks/useJornada"
 import EntregaService from "@/services/entrega.service"
-import JornadaService from "@/services/jornada.service"
 import useAppStore from "@/store/appStore"
 import { fontSize, radius } from "@/styles/theme"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { router } from "expo-router"
 import {
     CheckCircle2, ChevronRight, Compass, MapPin, Map as MapIcon,
     Package, PlayCircle, Receipt, Ticket, Truck, Users,
 } from "lucide-react-native"
 import {
-    Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+    RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { formatarMoeda } from "@/helpers/moeda"
@@ -31,7 +30,6 @@ const primeiroNome = (nome?: string | null) => (nome ?? "Entregador").trim().spl
 export default function Inicio() {
     const { top } = useSafeAreaInsets()
     const user = useAppStore((s) => s.user)
-    const qc = useQueryClient()
     const { jornada, dashboard, ativa } = useJornada()
 
     const consultaPedidos = useQuery({
@@ -42,16 +40,8 @@ export default function Inicio() {
     })
     const { data: pedidos, refetch, isRefetching } = consultaPedidos
 
-    const encerrar = useMutation({
-        mutationFn: () => JornadaService.Encerrar(null),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ["entregador"] }),
-    })
-
-    const confirmarEncerrar = () =>
-        Alert.alert("Encerrar jornada?", "Você deixará de receber novas entregas.", [
-            { text: "Não", style: "cancel" },
-            { text: "Encerrar", style: "destructive", onPress: () => encerrar.mutate() },
-        ])
+    // P2-C-13: encerrar passa pelo "Fechar o dia" (abertas, fila, dinheiro, km).
+    const confirmarEncerrar = () => router.push("/(app)/fechar-dia")
 
     const placa = jornada.data?.veiculo?.placa
     const pendentes = dashboard.data?.pendentes ?? 0

@@ -48,6 +48,11 @@ class PaginasPublicasTest extends TestCase
             ->assertSee('Excluir conta')
             ->assertSee('Sem o aplicativo')
             ->assertSee('privacidade@exemplo.com');
+
+        // P2-B-05: a página diz o que o código faz — o prazo é o da config, e o
+        // endereço não é guardado (antes ela prometia guardá-lo).
+        config(['lgpd.retencao_fiscal_anos' => 7]);
+        $this->get('/excluir-conta')->assertOk()->assertSee('(7 anos', false)->assertDontSee('endereço de entrega e valores');
     }
 
     public function test_sem_controlador_configurado_responde_404(): void

@@ -56,6 +56,10 @@ class CadastroApoioRegistry
             'dias_primeira' => 'nullable|integer|min:0|max:365',
             'a_vista' => 'boolean',
             'pix_online' => 'boolean',
+            // Decisão do dono 21/11: forma aceita pelo entregador na porta e
+            // forma oferecida ao consumidor no app são configuração do tenant.
+            'aceita_na_entrega' => 'boolean',
+            'disponivel_app' => 'boolean',
         ]],
         'agencias' => ['model' => Agencia::class, 'modulo' => 'financeiro', 'extras' => [
             'banco_id' => 'nullable|integer|exists:bancos,id',

@@ -57,7 +57,7 @@ class PieAppConsumidorContratoTest extends TestCase
         $condicao = CondicaoPagamento::create([
             'grupo_id' => $empresa->grupo_id, 'descricao' => $pix ? 'PIX pelo app' : 'Dinheiro',
             'num_parcelas' => 1, 'intervalo_dias' => 0, 'dias_primeira' => 0,
-            'a_vista' => true, 'ativo' => true, 'pix_online' => $pix,
+            'a_vista' => true, 'ativo' => true, 'pix_online' => $pix, 'disponivel_app' => true,
         ]);
         $endereco = ClienteEndereco::create([
             'empresa_id' => $empresa->id, 'cliente_id' => $cliente->id, 'endereco' => 'Rua Teste',
@@ -103,6 +103,33 @@ class PieAppConsumidorContratoTest extends TestCase
         $this->assertCampos($pedido, $this->contrato['respostas']['GET app/v1/pedidos/{id}']);
         $this->assertTrue($pedido['pagamento']['pix']);
         $this->assertFalse($pedido['pagamento']['pago']);
+    }
+
+    /**
+     * P2-B-06 (dono, 21/11): condição ativa mas não liberada para o app não
+     * aparece no `init`, e o payload literal do app com ela recebe 422 — a tela
+     * é conveniência, o servidor é a autoridade.
+     */
+    public function test_p2_b_06_condicao_fora_do_app_some_do_init_e_o_pedido_recebe_422(): void
+    {
+        [$user, $produto, $cliente, $empresa, $liberada, $endereco] = $this->cenario(pix: false);
+        $fiado = CondicaoPagamento::create([
+            'grupo_id' => $empresa->grupo_id, 'descricao' => 'A Fiado 30 dias', // "A…" vem antes na ordem alfabética
+            'num_parcelas' => 1, 'intervalo_dias' => 30, 'dias_primeira' => 30,
+            'a_vista' => false, 'ativo' => true, 'pix_online' => false, 'disponivel_app' => false,
+        ]);
+        $this->actingAs($user, 'sanctum');
+
+        $ids = array_column($this->getJson('/api/app/v1/init')->assertOk()->json('data.condicoes'), 'id');
+        $this->assertSame([$liberada->id], $ids);
+
+        $this->postJson('/api/app/v1/pedidos', $this->payloadDoContrato($endereco->id, $fiado->id, $produto->id))
+            ->assertStatus(422)->assertJsonValidationErrors('condicaopagamento_id');
+        $this->assertSame(0, Pedido::query()->where('cliente_id', $cliente->id)->count());
+
+        // A liberada continua vendendo.
+        $this->postJson('/api/app/v1/pedidos', $this->payloadDoContrato($endereco->id, $liberada->id, $produto->id))
+            ->assertCreated();
     }
 
     /** R2-13: a mesma chave reenviada devolve o MESMO pedido — não um 422 "já tem pedido". */

@@ -187,6 +187,8 @@ class AuthController extends Controller
         return [
             'id' => $admin->id, 'nome' => $admin->nome, 'email' => $admin->email,
             'twofa_habilitado' => (bool) $admin->twofa_habilitado,
+            // PIE decisão 9 — a SPA esconde o que o papel não alcança; o backend barra.
+            'papel' => (string) $admin->papel,
         ];
     }
 

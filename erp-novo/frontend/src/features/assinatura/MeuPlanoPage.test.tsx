@@ -4,11 +4,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { vi, it, expect, afterEach } from 'vitest'
 import { MeuPlanoPage, type MeuPlano } from './MeuPlanoPage'
 import { api } from '@/lib/api'
+import type { MinhaFatura } from './MinhasFaturas'
 
 afterEach(() => { vi.restoreAllMocks() })
 
-function mount(d: MeuPlano) {
-  vi.spyOn(api, 'get').mockResolvedValue({ data: { data: d } })
+function mount(d: MeuPlano, faturas: MinhaFatura[] = []) {
+  vi.spyOn(api, 'get').mockImplementation(async (url: string) => ({ data: { data: url === '/assinatura/faturas' ? faturas : d } }))
   return render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeuPlanoPage /></QueryClientProvider></MemoryRouter>)
 }
 
@@ -43,4 +44,17 @@ it('suspensa diz que é só consulta e que a nota iniciada continua', async () =
 it('sem assinatura não inventa plano', async () => {
   mount({ assinatura: null, catalogo })
   expect(await screen.findByText(/não tem plano contratado/)).toBeVisible()
+})
+
+it('minhas faturas mostra a vencida com o PIX e a paga sem código', async () => {
+  mount({ assinatura: null, catalogo }, [
+    { id: 2, competencia: '2026-12', valor: 349.9, vencimento: '2026-12-11', situacao: 'aberta', vencida: true, paga_em: null, copia_e_cola: '000201PIXDAPLATAFORMA' },
+    { id: 1, competencia: '2026-11', valor: 349.9, vencimento: '2026-11-11', situacao: 'paga', vencida: false, paga_em: '2026-11-05T10:00:00Z', copia_e_cola: null },
+  ])
+
+  expect(await screen.findByText('Vencida')).toBeVisible()
+  expect(screen.getByText('Paga')).toBeVisible()
+  expect(screen.getByText('000201PIXDAPLATAFORMA')).toBeVisible()
+  expect(screen.getAllByRole('button', { name: /Copiar PIX/ })).toHaveLength(1)
+  expect(api.get).toHaveBeenCalledWith('/assinatura/faturas')
 })

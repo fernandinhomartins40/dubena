@@ -21,7 +21,7 @@ import BrandGradient from "@/components/atoms/BrandGradient"
 import * as NavigationBar from "expo-navigation-bar"
 
 const Login = () => {
-    const { config, setLoginData, loginData, empresaAtiva } = useAppStore()
+    const { setLoginData, loginData, empresaAtiva } = useAppStore()
     const [name, setName] = useState(loginData.name ?? "")
     const phoneRef = useRef(loginData.phone ?? "")
     const phoneInputRef = useRef<TextInput>(null)
@@ -72,8 +72,9 @@ const Login = () => {
 
         setLoginData({ name, phone: phoneRef.current })
 
-        if (config.termsAccepted) router.navigate("/sms")
-        else router.navigate("/policies")
+        // P2-B-07: a tela de termos decide — segue direto para o SMS quando as
+        // versões vigentes desta revenda já foram aceitas neste aparelho.
+        router.navigate("/policies")
     }
 
     return (

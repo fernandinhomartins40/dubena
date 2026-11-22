@@ -2,7 +2,10 @@
 
 namespace App\Domain\Mobile;
 
+use App\Domain\Cobranca\PagamentoOnlineDoPedido;
 use App\Domain\Pedido\EfeitoPedido;
+use App\Domain\Satelite\ValeGasService;
+use App\Models\Financeiro\CondicaoPagamento;
 use App\Domain\Pedido\PapelSituacao;
 use App\Domain\Pedido\PedidoService;
 use App\Models\Pedido\Pedido;
@@ -30,7 +33,11 @@ class EntregaService
     /** Disco privado p/ fotos/assinaturas (mesmo do certificado A1). */
     private const DISCO = 'local';
 
-    public function __construct(private PedidoService $pedidos) {}
+    public function __construct(
+        private PedidoService $pedidos,
+        private PagamentoOnlineDoPedido $pagamentoOnline,
+        private ValeGasService $valeGas,
+    ) {}
 
     /** Aceite da corrida — confirmação (sem efeito patrimonial). */
     public function aceitar(Pedido $pedido): Pedido
@@ -142,10 +149,20 @@ class EntregaService
                     }
                 }
 
+                // Pedido que saiu de aberto responde isso, e não "informe a forma".
+                if ($atual->situacao?->efeito !== EfeitoPedido::PENDENTE) {
+                    throw ValidationException::withMessages([
+                        'pedido' => 'O pedido mudou de situação e esta ação não vale mais.',
+                    ]);
+                }
+
+                // Antes dos arquivos: forma recusada não grava foto à toa.
+                $pagamento = $this->registrarPagamento($atual, $dados);
+
                 $fotoPath = $foto ? $gravados[] = $this->guardar($pedido, $foto, 'comprovacoes') : null;
                 $assinaturaPath = $assinatura ? $gravados[] = $this->guardar($pedido, $assinatura, 'assinaturas') : null;
 
-                $comprovacao = PedidoComprovacao::create([
+                $comprovacao = PedidoComprovacao::create($pagamento + [
                     'pedido_id' => $pedido->id,
                     'entregador_user_id' => $entregadorUserId,
                     'recebido_por' => $dados['recebido_por'] ?? null,
@@ -172,6 +189,101 @@ class EntregaService
             }
             throw $e;
         }
+    }
+
+    /**
+     * Pagamento na porta (PIE P2-C-03/C-02, decisão do dono 21/11). Fail-closed:
+     * sem forma, forma não aceita na entrega, recebido abaixo do devido ou troco
+     * que não fecha → 422, e a transação inteira (inclusive o resgate do vale)
+     * é desfeita.
+     *
+     * A troca de condição acontece ANTES do `mudarSituacao`, porque é ele que
+     * gera o título pela condição do pedido: o título já nasce na forma efetiva,
+     * e o malote soma pela forma em que o dinheiro de fato entrou. O preço NÃO é
+     * recalculado — o valor é o da venda.
+     *
+     * @param  array<string,mixed>  $dados
+     * @return array<string,mixed> colunas de pagamento da comprovação
+     */
+    private function registrarPagamento(Pedido $pedido, array $dados): array
+    {
+        $condicaoId = (int) ($dados['condicaopagamento_id'] ?? 0);
+        if ($condicaoId === 0) {
+            throw ValidationException::withMessages(['condicaopagamento_id' => 'Informe como o cliente pagou.']);
+        }
+        if (! isset($dados['valor_recebido']) || $dados['valor_recebido'] === '') {
+            throw ValidationException::withMessages(['valor_recebido' => 'Informe o valor recebido.']);
+        }
+
+        $condicao = CondicaoPagamento::withoutGrupo()
+            ->where('grupo_id', $pedido->grupo_id)
+            ->where('ativo', true)
+            ->find($condicaoId);
+        if ($condicao === null) {
+            throw ValidationException::withMessages(['condicaopagamento_id' => 'Forma de pagamento inválida para este pedido.']);
+        }
+
+        $combinada = $pedido->condicaopagamento_id !== null ? (int) $pedido->condicaopagamento_id : null;
+        $pagoOnline = $this->pagamentoOnline->confirmado($pedido) !== null;
+
+        if ($pagoOnline) {
+            // O dinheiro já está no banco e o título nasce baixado pela forma
+            // online: trocar a condição aqui desencontraria título e pagamento.
+            if ($condicao->id !== $combinada) {
+                throw ValidationException::withMessages([
+                    'condicaopagamento_id' => 'Este pedido já foi pago pelo app; não troque a forma de pagamento.',
+                ]);
+            }
+        } elseif (! $condicao->aceita_na_entrega) {
+            throw ValidationException::withMessages([
+                'condicaopagamento_id' => "A forma \"{$condicao->descricao}\" não é aceita na entrega.",
+            ]);
+        }
+
+        // Em centavos: comparar float de dinheiro erra por 0,01.
+        $centavos = fn (mixed $v): int => (int) round(((float) $v) * 100);
+        $venda = $centavos($pedido->valor_venda);
+
+        $vale = null;
+        if (! empty($dados['vale_gas_codigo'])) {
+            $vale = $this->valeGas->resgatar((int) $pedido->empresa_id, (string) $dados['vale_gas_codigo'], (int) $pedido->id);
+        }
+
+        // A prazo não se recebe na porta: o título parcela o valor inteiro.
+        // Sem pagamento parcial (o dono não aprovou "entrada").
+        $devido = ($pagoOnline || ! $condicao->a_vista) ? 0 : max(0, $venda - ($vale ? $centavos($vale->valor) : 0));
+        $recebido = $centavos($dados['valor_recebido']);
+
+        if (! $condicao->a_vista && ! $pagoOnline && $recebido !== 0) {
+            throw ValidationException::withMessages([
+                'valor_recebido' => "A forma \"{$condicao->descricao}\" é a prazo: não se recebe valor na entrega.",
+            ]);
+        }
+        if ($recebido < $devido) {
+            throw ValidationException::withMessages([
+                'valor_recebido' => sprintf('Valor recebido (R$ %s) menor que o devido (R$ %s).',
+                    number_format($recebido / 100, 2, ',', '.'), number_format($devido / 100, 2, ',', '.')),
+            ]);
+        }
+        $troco = $recebido - $devido;
+        if (isset($dados['troco']) && $dados['troco'] !== '' && $centavos($dados['troco']) !== $troco) {
+            throw ValidationException::withMessages([
+                'troco' => sprintf('O troco não confere: deveria ser R$ %s.', number_format($troco / 100, 2, ',', '.')),
+            ]);
+        }
+
+        if ($condicao->id !== $combinada) {
+            $pedido->forceFill(['condicaopagamento_id' => $condicao->id])->save();
+        }
+
+        return [
+            'condicaopagamento_id' => $condicao->id,
+            'condicao_combinada_id' => $condicao->id !== $combinada ? $combinada : null,
+            'valor_devido' => $devido / 100,
+            'valor_recebido' => $recebido / 100,
+            'troco' => $troco / 100,
+            'vale_gas_id' => $vale?->id,
+        ];
     }
 
     /**

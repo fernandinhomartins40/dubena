@@ -1,11 +1,5 @@
 import { OnlinePaymentTypes } from "@/constants/app"
 
-export interface Policy {
-    title: string
-    description: string[]
-    isHeader: boolean
-}
-
 /**
  * Usuário autenticado (F1). Após o login real, guardamos a identidade do token
  * (`id`, `name`, `empresa_id`). Os demais campos (perfil do cliente) são OPCIONAIS e

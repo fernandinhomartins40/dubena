@@ -102,35 +102,20 @@ class ClienteService
     }
 
     /**
-     * Encerramento pedido pelo PRÓPRIO titular no app (LGPD).
-     *
-     * Sem a trava de pendência: o titular tem direito de encerrar a conta, e o
-     * título em aberto segue existindo e cobrável pelo ERP. O vínculo com o
-     * usuário do app é cortado (user_id = null) para que um cadastro futuro com
-     * o mesmo telefone não caia neste registro encerrado.
-     */
-    public function encerrarPeloTitular(Cliente $cliente): Cliente
-    {
-        $cliente->forceFill([
-            'ativo' => false,
-            'user_id' => null,
-            'desativado_em' => now(),
-            'motivo_desativacao' => 'Conta encerrada pelo titular no aplicativo.',
-        ])->save();
-
-        // Verbo próprio: encerramento pelo TITULAR não é decisão do operador, e
-        // a trilha precisa distinguir os dois (um é LGPD, o outro é gestão).
-        app(RegistroAcao::class)->registrar($cliente, 'encerrou_conta', 'Solicitado pelo titular no aplicativo.');
-
-        return $cliente->refresh();
-    }
-
-    /**
      * Devolve o cliente à lista de ativos, limpando a trilha de desativação —
      * o cadastro volta a ser indistinguível de um que nunca saiu.
      */
     public function reativar(Cliente $cliente): Cliente
     {
+        // P2-B-05: o titular pediu a exclusão (LGPD). Reativar devolveria à lista
+        // de venda um cadastro que ele mandou apagar; quem volta é ele, pelo app,
+        // e com cadastro novo.
+        if ($cliente->lgpd_excluido_em !== null) {
+            throw ValidationException::withMessages([
+                'cliente' => 'O titular excluiu esta conta pelo aplicativo (LGPD). Ela não pode ser reativada.',
+            ]);
+        }
+
         // O motivo da desativação some do cadastro ao reativar; guardá-lo na
         // trilha é o que preserva por que ele tinha saído da lista.
         $motivoAnterior = $cliente->motivo_desativacao;

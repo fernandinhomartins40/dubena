@@ -26,6 +26,7 @@ import { uuid } from "expo-modules-core"
 import {
     PayloadPedido,
     chaveDoPedido,
+    condicaoVigente,
     deveAbrirPix,
     enderecoDeEntrega,
     montarPayloadPedido,
@@ -88,7 +89,7 @@ export default function Carrinho() {
         if (!init) return
         if (init.condicoes?.length) {
             setCondicoes(init.condicoes)
-            if (!condicao) setCondicao(init.condicoes[0])
+            setCondicao(condicaoVigente(init.condicoes, condicao))
         }
     }, [init])
 

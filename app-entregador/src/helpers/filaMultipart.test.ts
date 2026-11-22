@@ -137,8 +137,18 @@ beforeEach(() => {
     roteiro = async () => ({ status: 201, data: { data: { comprovacao_id: 1, concluido: true } } })
 })
 
+const CAMPOS = {
+    recebido_por: "Ana", latitude: "-25.39", longitude: "-51.46",
+    condicaopagamento_id: "3", valor_recebido: "150.00", troco: "30.00", vale_gas_codigo: "VG-1",
+}
+
 const concluirAgora = () =>
-    EntregaService.Concluir(5, { recebido_por: "Ana", latitude: -25.39, longitude: -51.46 }, { foto: FOTO, assinatura: ASS })
+    EntregaService.Concluir(
+        5,
+        // P2-C-03: pagamento no MESMO formulário — o reenvio tem de levar os mesmos campos.
+        { recebido_por: "Ana", latitude: -25.39, longitude: -51.46, condicaopagamento_id: 3, valor_recebido: "150.00", troco: "30.00", vale_gas_codigo: "VG-1" },
+        { foto: FOTO, assinatura: ASS },
+    )
 
 describe("concluir entrega (P2-C-05)", () => {
     it("com sinal: multipart com Idempotency-Key, anexos copiados para fora do cache e apagados depois", async () => {
@@ -147,7 +157,7 @@ describe("concluir entrega (P2-C-05)", () => {
         const v = vistos.find((x) => x.url.endsWith("/concluir"))!
         expect(v.multipart).toBe(true)
         expect(v.chave).toMatch(/[0-9a-f-]{36}/)
-        expect(v.campos).toEqual({ recebido_por: "Ana", latitude: "-25.39", longitude: "-51.46" })
+        expect(v.campos).toEqual(CAMPOS)
         expect(v.arquivos.sort()).toEqual(["assinatura", "foto"])
         expect(copiados.get(v.chave!)?.foto.uri).toBe(`doc://fila-offline/${v.chave}/foto`)
         expect(apagados).toContain(v.chave)
@@ -173,7 +183,7 @@ describe("concluir entrega (P2-C-05)", () => {
         expect(s).toMatchObject({ enviados: 1, restantes: 0 })
         const reenvio = vistos.filter((x) => x.url.endsWith("/concluir")).at(-1)!
         expect(reenvio.chave).toBe(chave1)
-        expect(reenvio.campos).toEqual({ recebido_por: "Ana", latitude: "-25.39", longitude: "-51.46" })
+        expect(reenvio.campos).toEqual(CAMPOS)
         expect(reenvio.arquivos.sort()).toEqual(["assinatura", "foto"])
         expect(apagados).toContain(chave1)
     })

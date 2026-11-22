@@ -95,6 +95,8 @@ class ProvisionamentoRevendaSobRlsTest extends TestCase
         ]);
         $adminId = $owner->table('platform_admins')->insertGetId([
             'nome' => 'SA A1', 'email' => "sa.a1.{$marca}@teste.invalid", 'password' => Hash::make('x'),
+            // Decisão 9: criar revenda é do dono; o default do banco é `suporte`.
+            'papel' => 'dono',
             'ativo' => true, 'created_at' => $agora, 'updated_at' => $agora,
         ]);
         $tokenSa = PlatformAdmin::query()->findOrFail($adminId)->createToken('a1')->plainTextToken;

@@ -76,4 +76,16 @@ class LicencaPorRotaGuardiaoTest extends TestCase
         $this->assertNull(RecursoPorRota::decisao('api/admin/geografia'));
         $this->assertNull(RecursoPorRota::decisao('api/admin/financeiro/dre-novo'));
     }
+
+    /**
+     * PIE P2-A-05 parte 3 — a revenda suspensa precisa ver o que pagar, então
+     * "Minhas faturas" nunca barra; as rotas de fatura da plataforma são da
+     * plataforma (o retorno do PSP não tem tenant nenhum).
+     */
+    public function test_rotas_de_fatura_tem_decisao_explicita(): void
+    {
+        $this->assertSame('livre', RecursoPorRota::decisao('api/admin/assinatura/faturas'));
+        $this->assertSame('plataforma', RecursoPorRota::decisao('api/superadmin/faturas'));
+        $this->assertSame('plataforma', RecursoPorRota::decisao('api/superadmin/faturas/retorno'));
+    }
 }

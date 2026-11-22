@@ -20,6 +20,14 @@ class PlatformAdmin extends Authenticatable
 
     protected $table = 'platform_admins';
 
+    /** PIE decisão 9 — revenda, plano, assinatura, faturamento e migração. */
+    public const PAPEL_DONO = 'dono';
+
+    /** PIE decisão 9 — vê revendas, suspende/reativa com motivo, lê a trilha. */
+    public const PAPEL_SUPORTE = 'suporte';
+
+    // `papel` fora do $fillable de propósito: é privilégio, como o `support`
+    // dos users — só muda por atribuição explícita (seeder, console).
     protected $fillable = [
         'nome', 'email', 'password', 'ativo',
         'twofa_secret', 'twofa_habilitado', 'twofa_recovery_codes', 'twofa_confirmado_em',

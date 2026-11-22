@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Domain\Saas\FaturamentoPlataforma;
 use App\Domain\Saas\LicencaService;
 use App\Domain\Saas\RecursoCatalogo;
 use App\Domain\Saas\SituacaoAssinatura;
@@ -70,5 +71,15 @@ class AssinaturaController extends Controller
                     'habilitado' => in_array($chave, $efetivos, true),
                 ])->values(),
         ]]);
+    }
+
+    /**
+     * GET /api/admin/assinatura/faturas — "Minhas faturas" (P2-A-05, parte 3).
+     * Mesma regra de acesso do `show`: quem vê o plano vê o que ele custa, e a
+     * revenda suspensa precisa achar aqui o que pagar (rota `livre` na licença).
+     */
+    public function faturas(FaturamentoPlataforma $faturamento): JsonResponse
+    {
+        return response()->json(['data' => $faturamento->daEmpresa($this->tenant->requireEmpresaId())]);
     }
 }

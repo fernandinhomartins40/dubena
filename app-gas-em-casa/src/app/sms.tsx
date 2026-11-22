@@ -19,6 +19,7 @@ import { useRouter } from "expo-router"
 import SmsInput from "@/components/atoms/smsInput"
 import { useMutation } from "@tanstack/react-query"
 import { mensagemErroSms, tratarErroLogin } from "@/helpers/erroLogin"
+import { erroDeTermosVencidos, termosDoLogin } from "@/helpers/termos"
 import { APP } from "@/constants/app"
 import { getApp } from "@react-native-firebase/app"
 import { getMessaging, getToken, requestPermission } from "@react-native-firebase/messaging"
@@ -37,7 +38,7 @@ const Sms = () => {
     // (SMS) ou para uma tela de erro sem botão (login).
     const [erro, setErro] = useState<string | null>(null)
     const router = useRouter()
-    const { loginData, setToken, setUser, empresaAtiva } = useAppStore()
+    const { loginData, setToken, setUser, empresaAtiva, config } = useAppStore()
     const resendButtonDisabled = timer > 0
     const isDebug = APP.debug
     // F7: a empresa vem da revenda ESCOLHIDA no marketplace; o empresaId de build
@@ -63,6 +64,11 @@ const Sms = () => {
         onError: (error: any) => {
             // 422 com `errors.cliente` = telefone não encontrado → cadastro.
             // Qualquer outro erro vira mensagem na tela, com como seguir.
+            // P2-B-07: o texto mudou entre a leitura e o envio — volta aos termos.
+            if (erroDeTermosVencidos(error)) {
+                router.replace("/policies")
+                return
+            }
             const desfecho = tratarErroLogin(error)
             if (desfecho.acao === "cadastro") {
                 if (router.canDismiss()) router.dismissAll()
@@ -113,6 +119,7 @@ const Sms = () => {
             doLogin({
                 firebase_id_token: idToken,
                 empresa_id: empresaId,
+                termos: termosDoLogin(config.termosAceitos, empresaId),
                 push_token: pushToken,
                 device_id: pushToken?.slice(0, 64),
                 plataforma: Platform.OS === "ios" ? "ios" : "android",

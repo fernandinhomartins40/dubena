@@ -121,7 +121,18 @@ class PedidoMobileService
      */
     public function criarDoApp(int $empresaId, int $grupoId, array $payload): Pedido
     {
-        $cliente = ! empty($payload['cliente_id'])
+        // PIE P2-B-06 (dono, 21/11): o app só vende nas condições que a revenda
+        // liberou para ele. Esconder no `init` é conveniência; quem barra é aqui —
+        // sem isto, "fiado" ou "boleto 30 dias" mandado à mão vira crédito que
+        // ninguém aprovou. A condição tem de ser do grupo, ativa e marcada.
+        $condicaoId = $payload['condicaopagamento_id'] ?? ($payload['condicao_id'] ?? null);
+        if ($condicaoId !== null && ! $this->catalogo->condicaoDisponivelNoApp($grupoId, (int) $condicaoId)) {
+            throw ValidationException::withMessages([
+                'condicaopagamento_id' => 'Esta forma de pagamento não está disponível no aplicativo.',
+            ]);
+        }
+
+        $cliente =! empty($payload['cliente_id'])
             ? Cliente::query()->where('empresa_id', $empresaId)->find($payload['cliente_id'])
             : $this->clientePorGeoloc($empresaId, (float) $payload['lat'], (float) $payload['lng']);
 

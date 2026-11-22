@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { StatusBar } from "expo-status-bar"
 import * as NavigationBar from "expo-navigation-bar"
 import { useRouter } from "expo-router"
+import { condicaoVigente } from "@/helpers/pedidoApp"
 import {
     RotateCcw,
     ClipboardList,
@@ -68,7 +69,7 @@ const HomeScreen = () => {
         if (!init) return
         setCatalog(init.produtos)
         setCondicoes(init.condicoes)
-        if (!condicao && init.condicoes.length > 0) setCondicao(init.condicoes[0])
+        setCondicao(condicaoVigente(init.condicoes, condicao))
     }, [init])
 
     // Recompra: repopula o carrinho a partir de um pedido anterior e vai ao carrinho.

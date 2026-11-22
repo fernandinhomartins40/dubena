@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Building2, CreditCard, SlidersHorizontal, Ban, CheckCircle2, AlertTriangle, Plus, Copy } from 'lucide-react'
 import {
   Button, Badge, type Column, Field, Input, Switch, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
-  ResourceList, FormDialog, ConfirmDialog, SearchBar, AsyncState, StatCard, toast,
+  ResourceList, FormDialog, SearchBar, AsyncState, StatCard, toast,
 } from '@/components/ui'
 import {
   useSaEmpresas, useSaEmpresaAcoes, useSaPlanos, useSaRecursos, useSaOverride,
   useSaLimites, useSaLimiteOverride, useSaProvisionarRevenda, linkDoConvite,
-  type SaEmpresa, type SaRevendaCriada,
+  ehDono, type SaEmpresa, type SaRevendaCriada,
 } from './api'
+import { useSaAuth } from './auth'
 
 const STATUS_LABEL: Record<string, string> = {
   trial: 'Trial', ativa: 'Ativa', em_atraso: 'Em atraso', suspensa: 'Suspensa', cancelada: 'Cancelada',
@@ -26,11 +27,13 @@ function statusBadge(s: string | null) {
 export function SaEmpresasPage() {
   const [q, setQ] = useState('')
   const { data, isLoading } = useSaEmpresas(q || undefined)
-  const acoes = useSaEmpresaAcoes()
+  // PIE decisão 9: o suporte vê e suspende/reativa; o resto é do dono (o
+  // backend barra por rota — aqui só não se oferece o que daria 403).
+  const dono = ehDono(useSaAuth().admin)
 
   const [assinaturaDe, setAssinaturaDe] = useState<SaEmpresa | null>(null)
   const [recursosDe, setRecursosDe] = useState<SaEmpresa | null>(null)
-  const [suspenderDe, setSuspenderDe] = useState<SaEmpresa | null>(null)
+  const [acesso, setAcesso] = useState<{ empresa: SaEmpresa; acao: 'suspender' | 'reativar' } | null>(null)
   const [novaRevenda, setNovaRevenda] = useState(false)
 
   const todas = data ?? []
@@ -54,12 +57,12 @@ export function SaEmpresasPage() {
       key: 'acoes', header: '', align: 'right',
       cell: (v) => (
         <div className="flex items-center justify-end gap-1">
-          <Button variant="ghost" size="icon" aria-label="Assinatura" onClick={() => setAssinaturaDe(v)}><CreditCard size={15} /></Button>
-          <Button variant="ghost" size="icon" aria-label="Recursos" onClick={() => setRecursosDe(v)}><SlidersHorizontal size={15} /></Button>
+          {dono && <Button variant="ghost" size="icon" aria-label="Assinatura" onClick={() => setAssinaturaDe(v)}><CreditCard size={15} /></Button>}
+          {dono && <Button variant="ghost" size="icon" aria-label="Recursos" onClick={() => setRecursosDe(v)}><SlidersHorizontal size={15} /></Button>}
           {v.ativo ? (
-            <Button variant="ghost" size="icon" aria-label="Suspender" onClick={() => setSuspenderDe(v)}><Ban size={15} /></Button>
+            <Button variant="ghost" size="icon" aria-label="Suspender" onClick={() => setAcesso({ empresa: v, acao: 'suspender' })}><Ban size={15} /></Button>
           ) : (
-            <Button variant="ghost" size="icon" aria-label="Reativar" onClick={() => acoes.reativar.mutate(v.id)}><CheckCircle2 size={15} /></Button>
+            <Button variant="ghost" size="icon" aria-label="Reativar" onClick={() => setAcesso({ empresa: v, acao: 'reativar' })}><CheckCircle2 size={15} /></Button>
           )}
         </div>
       ),
@@ -77,7 +80,7 @@ export function SaEmpresasPage() {
       <ResourceList
         title="Empresas"
         subtitle="Todas as empresas da plataforma (acesso cross-tenant, auditado)"
-        action={<Button onClick={() => setNovaRevenda(true)}><Plus /> Nova revenda</Button>}
+        action={dono ? <Button onClick={() => setNovaRevenda(true)}><Plus /> Nova revenda</Button> : undefined}
         filtros={<SearchBar value={q} onChange={setQ} onSearch={() => { /* a query refaz ao mudar q */ }} placeholder="Buscar por razão social, fantasia ou CNPJ…" />}
         columns={columns}
         rows={data}
@@ -95,21 +98,42 @@ export function SaEmpresasPage() {
       {recursosDe && (
         <RecursosDialog empresa={recursosDe} onClose={() => setRecursosDe(null)} />
       )}
-      <ConfirmDialog
-        open={suspenderDe !== null}
-        onOpenChange={(v) => !v && setSuspenderDe(null)}
-        title={`Suspender ${suspenderDe?.nome_fantasia || suspenderDe?.razao_social}?`}
-        description="O acesso de todos os usuários desta empresa será bloqueado imediatamente. A ação é auditada e pode ser revertida com Reativar."
-        confirmLabel="Suspender empresa"
-        loading={acoes.suspender.isPending}
-        onConfirm={async () => {
-          if (!suspenderDe) return
-          await acoes.suspender.mutateAsync(suspenderDe.id)
-          toast.success('Empresa suspensa.')
-          setSuspenderDe(null)
-        }}
-      />
+      {acesso && <AcessoDialog {...acesso} onClose={() => setAcesso(null)} />}
     </>
+  )
+}
+
+/**
+ * Suspender/reativar com MOTIVO (PIE decisão 9): o suporte pode fazer as duas,
+ * e o porquê fica na trilha da plataforma para o dono conferir.
+ */
+export function AcessoDialog({ empresa, acao, onClose }: { empresa: SaEmpresa; acao: 'suspender' | 'reativar'; onClose: () => void }) {
+  const acoes = useSaEmpresaAcoes()
+  const [motivo, setMotivo] = useState('')
+  const mut = acao === 'suspender' ? acoes.suspender : acoes.reativar
+  const nome = empresa.nome_fantasia || empresa.razao_social
+  return (
+    <FormDialog
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title={acao === 'suspender' ? `Suspender ${nome}?` : `Reativar ${nome}?`}
+      description={acao === 'suspender'
+        ? 'O acesso de todos os usuários desta empresa será bloqueado imediatamente. A ação é auditada e pode ser revertida com Reativar.'
+        : 'O acesso dos usuários desta empresa volta imediatamente. A ação é auditada.'}
+      confirmLabel={acao === 'suspender' ? 'Suspender empresa' : 'Reativar empresa'}
+      loading={mut.isPending}
+      confirmDisabled={motivo.trim().length < 3}
+      dirty={motivo !== ''}
+      onConfirm={async () => {
+        await mut.mutateAsync({ id: empresa.id, motivo: motivo.trim() })
+        toast.success(acao === 'suspender' ? 'Empresa suspensa.' : 'Empresa reativada.')
+        onClose()
+      }}
+    >
+      <Field label="Motivo" required hint="Obrigatório. Fica registrado na auditoria da plataforma.">
+        <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} autoFocus />
+      </Field>
+    </FormDialog>
   )
 }
 

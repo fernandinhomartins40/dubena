@@ -30,7 +30,7 @@ export default function ValeGas() {
     const verificar = useMutation({
         mutationFn: () => VendaService.VerificarValeGas(codigo.trim()),
         onSuccess: (r) => {
-            setVale(r.data)
+            setVale(r)
             setErro(null)
         },
         onError: (e: any) => {

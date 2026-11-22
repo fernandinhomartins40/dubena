@@ -107,6 +107,8 @@ class ApiManifestGerar extends Command
     public const ADMIN_SEM_PERMISSAO_APROVADAS = [
         'DELETE api/admin/seguranca/sessoes/{id}',
         'GET api/admin/assinatura',
+        // PIE P2-A-05 parte 3: mesma regra do `assinatura` — quem vê o plano vê a fatura dele.
+        'GET api/admin/assinatura/faturas',
         'GET api/admin/dashboard/hoje',
         'GET api/admin/dashboard/resumo',
         'GET api/admin/seguranca/2fa',

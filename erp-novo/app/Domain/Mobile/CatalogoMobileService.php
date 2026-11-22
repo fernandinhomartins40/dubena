@@ -48,8 +48,8 @@ class CatalogoMobileService
     /** @return list<array<string,mixed>> */
     public function condicoes(int $grupoId): array
     {
-        return CondicaoPagamento::query()
-            ->where('grupo_id', $grupoId)->where('ativo', true)
+        // P2-B-06: só o que a revenda liberou para o app (`disponivel_app`, do C1).
+        return $this->condicoesDoApp($grupoId)
             ->orderBy('descricao')
             ->get(['id', 'descricao', 'num_parcelas', 'a_vista', 'pix_online'])
             ->map(fn (CondicaoPagamento $c) => [
@@ -62,6 +62,19 @@ class CatalogoMobileService
                 // só abre a tela do PIX quando a condição é PIX.
                 'pix_online' => (bool) $c->pix_online,
             ])->all();
+    }
+
+    /** A mesma regra do `init`, para o pedido não aceitar o que a tela não oferece. */
+    public function condicaoDisponivelNoApp(int $grupoId, int $condicaoId): bool
+    {
+        return $this->condicoesDoApp($grupoId)->whereKey($condicaoId)->exists();
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Builder<CondicaoPagamento> */
+    private function condicoesDoApp(int $grupoId)
+    {
+        return CondicaoPagamento::query()
+            ->where('grupo_id', $grupoId)->where('ativo', true)->where('disponivel_app', true);
     }
 
     /**

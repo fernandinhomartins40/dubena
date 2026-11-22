@@ -19,6 +19,34 @@ export interface PedidoEntrega {
     endereco: string
     lat: number | null
     lng: number | null
+    /** P2-C-03: forma combinada; ausentes em servidor anterior. */
+    condicaopagamento_id?: number | null
+    condicao?: string | null
+    /** Já pago pelo app (PIX/cartão): nada a receber na porta. */
+    pago_online?: boolean
+}
+
+/** Forma que a revenda aceita na porta (GET entregador/condicoes-pagamento). */
+export interface CondicaoPorta {
+    id: number
+    descricao: string
+    a_vista: boolean
+}
+
+/** "Fechar o dia" (GET entregador/fechamento) — P2-C-13. */
+export interface Fechamento {
+    desde: string
+    jornada: Jornada | null
+    entregas_abertas: { id: number; cliente: string | null; valor_venda: number }[]
+    por_forma: {
+        condicao_id: number | null
+        condicao: string
+        entregas: number
+        recebido: number
+        troco: number
+        em_maos: number
+    }[]
+    total_em_maos: number
 }
 
 /** Tipos de ocorrência que o entregador pode registrar em campo. */

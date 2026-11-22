@@ -1,7 +1,7 @@
 import { colors, fontSize, fontStyle, radius, shadow } from "@/styles/theme"
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native"
 import Toast from "react-native-toast-message"
-import { MapPin, User, LogOut, Trash2 } from "lucide-react-native"
+import { MapPin, User, LogOut, Trash2, FileText } from "lucide-react-native"
 import { useEffect, useRef } from "react"
 import { BottomSheetModal } from "@gorhom/bottom-sheet"
 import { useMutation, useQuery } from "@tanstack/react-query"
@@ -60,7 +60,10 @@ const PerfilScreen = () => {
     const deleteUser = () => {
         Alert.alert(
             "Tem certeza?",
-            "Deseja realmente excluir sua conta? Esta ação não poderá ser desfeita.",
+            // P2-B-05: diz o que é apagado e o que a lei obriga a guardar —
+            // o mesmo que `/excluir-conta` e o ExclusaoDeContaService fazem.
+            "Sua conta será excluída e não poderá ser recuperada. Apagamos e-mail, nascimento, telefones e endereços. " +
+                "Se houver nota fiscal em seu nome, o nome e o CPF ficam guardados pelo prazo da lei fiscal e depois são apagados.",
             [
                 { text: "Não", style: "cancel" },
                 { text: "Sim, excluir", style: "destructive", onPress: () => mutate() },
@@ -106,6 +109,13 @@ const PerfilScreen = () => {
                         title="Dados pessoais"
                         subtitle="Informações da sua conta"
                         onPress={() => router.push("/(auth)/perfil-dados")}
+                    />
+                    {/* P2-B-07: a política e os termos acessíveis depois do login (Apple 5.1.1(i)). */}
+                    <SettingRow
+                        icon={FileText}
+                        title="Privacidade e termos"
+                        subtitle="Termos da plataforma e da revenda"
+                        onPress={() => router.push("/policies?leitura=1" as never)}
                     />
                     <SettingRow
                         icon={LogOut}

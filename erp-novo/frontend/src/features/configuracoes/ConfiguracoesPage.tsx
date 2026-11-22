@@ -105,6 +105,8 @@ export function ConfiguracoesPage() {
                 { campo: 'intervalo_dias', label: 'Intervalo (dias)', tipo: 'texto' },
                 { campo: 'a_vista', label: 'À vista', tipo: 'bool' },
                 { campo: 'pix_online', label: 'PIX no app', tipo: 'bool' },
+                { campo: 'aceita_na_entrega', label: 'Aceita na entrega', tipo: 'bool' },
+                { campo: 'disponivel_app', label: 'Disponível no app', tipo: 'bool' },
               ]} />
             </TabsContent>
             <TabsContent value="bancos">
