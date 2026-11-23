@@ -68,8 +68,30 @@ export const test = base.extend<Fixtures>({
 
   acessibilidade: async ({ page }, use, info) => {
     await use(async (nome) => {
-      const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
-      await info.attach(`axe-${nome}.json`, { body: JSON.stringify(r.violations, null, 2), contentType: 'application/json' })
+      const graves: string[] = []
+      // A mesma tela nos dois temas, sem recarregar (o diálogo aberto continua
+      // aberto): sem escolha salva, a SPA acompanha o `prefers-color-scheme`.
+      for (const tema of ['light', 'dark'] as const) {
+        // `reducedMotion`: sem ele o axe mede a cor NO MEIO do `transition-colors`
+        // da troca de tema (badge acusado com #5a622a, cor que não existe em tema nenhum).
+        await page.emulateMedia({ colorScheme: tema, reducedMotion: 'reduce' })
+        await expect(page.locator('html')).toHaveClass(tema === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/)
+        const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+        await info.attach(`axe-${nome}-${tema}.json`, { body: JSON.stringify(r.violations, null, 2), contentType: 'application/json' })
+        for (const v of r.violations) {
+          if (v.impact === 'critical' || v.impact === 'serious') {
+            // No contraste, as cores e a razão já dizem o que corrigir sem abrir o anexo.
+            const cor = (n: (typeof v.nodes)[number]) => {
+              const d = n.any[0]?.data as { fgColor?: string; bgColor?: string; contrastRatio?: number } | undefined
+              return d?.fgColor ? ` (${d.fgColor} sobre ${d.bgColor}, ${d.contrastRatio}:1)` : ''
+            }
+            graves.push(`[${tema}] ${v.impact} ${v.id}: ${v.nodes.slice(0, 5).map((n) => n.target.join(' ') + cor(n)).join(' | ')}`)
+          }
+        }
+      }
+      await page.emulateMedia({ colorScheme: 'light', reducedMotion: null })
+      // O painel chegou a zero (A3, rodada 4): a partir daqui violação grave reprova.
+      expect(graves, `axe: violações critical/serious em "${nome}"`).toEqual([])
     })
   },
 })

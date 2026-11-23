@@ -5,6 +5,7 @@ import { vi, it, expect, afterEach } from 'vitest'
 import { MeuPlanoPage, type MeuPlano } from './MeuPlanoPage'
 import { api } from '@/lib/api'
 import type { MinhaFatura } from './MinhasFaturas'
+import { AvisoSomenteLeitura } from './AvisoSomenteLeitura'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -39,6 +40,36 @@ it('suspensa diz que é só consulta e que a nota iniciada continua', async () =
 
   expect(await screen.findByRole('status')).toHaveTextContent('modo de consulta')
   expect(screen.getByRole('status')).toHaveTextContent('Notas fiscais já iniciadas')
+})
+
+const cancelada: MeuPlano = {
+  assinatura: { status: 'cancelada', situacao: 'Cancelada', vigente: false, somente_leitura: true, vencimento: null, carencia_ate: null, plano: { slug: 'essencial', nome: 'Essencial', preco_mensal: 349.9 } },
+  catalogo,
+}
+
+function montarAviso(d: MeuPlano) {
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { data: d } })
+  return render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AvisoSomenteLeitura /><p>carregado</p></QueryClientProvider></MemoryRouter>)
+}
+
+it('cancelada diz somente leitura, que exporta e que a nota iniciada continua', async () => {
+  mount(cancelada)
+  expect(await screen.findByRole('status')).toHaveTextContent('somente leitura')
+  expect(screen.getByRole('status')).toHaveTextContent('exportar')
+  expect(screen.getByRole('status')).toHaveTextContent('Notas fiscais já iniciadas')
+})
+
+it('faixa do painel avisa a cancelada e some na ativa', async () => {
+  const { unmount } = montarAviso(cancelada)
+  expect(await screen.findByRole('status')).toHaveTextContent('Assinatura cancelada — somente leitura')
+  expect(screen.getByRole('link', { name: 'Ver Meu plano' })).toHaveAttribute('href', '/meu-plano')
+  unmount()
+  vi.restoreAllMocks()
+
+  montarAviso({ ...cancelada, assinatura: { ...cancelada.assinatura!, status: 'ativa', situacao: 'Ativa', vigente: true, somente_leitura: false } })
+  expect(await screen.findByText('carregado')).toBeVisible()
+  await new Promise((r) => setTimeout(r, 0))
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
 it('sem assinatura não inventa plano', async () => {

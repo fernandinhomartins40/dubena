@@ -9,6 +9,7 @@ use App\Domain\Seguranca\VerificadorDoisFatores;
 use App\Domain\Tenant\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\ConfigGlobal;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -166,6 +167,11 @@ class AuthController extends Controller
             'tenant' => [
                 'empresa_id' => $tenant->empresaId(),
                 'grupo_id' => $tenant->grupoId(),
+                // Cor da marca da revenda (do grupo: a filial herda). Vem no
+                // /me porque toda tela autenticada já o carrega; nulo = a cor
+                // padrão da plataforma.
+                'cor_marca' => $tenant->grupoId() === null ? null
+                    : ConfigGlobal::query()->where('grupo_id', $tenant->grupoId())->value('cor_marca'),
             ],
         ]);
     }

@@ -22,6 +22,7 @@ const SaCidadesPage = lazyNamed(() => import('./SaCidadesPage'), 'SaCidadesPage'
 const SaAuditoriaPage = lazyNamed(() => import('./SaAuditoriaPage'), 'SaAuditoriaPage')
 const SaMigracaoPage = lazyNamed(() => import('./SaMigracaoPage'), 'SaMigracaoPage')
 const SaFaturasPage = lazyNamed(() => import('./SaFaturasPage'), 'SaFaturasPage')
+const SaOperadoresPage = lazyNamed(() => import('./SaOperadoresPage'), 'SaOperadoresPage')
 
 const Splash = () => <div className="grid min-h-screen place-items-center text-muted-foreground">Carregando…</div>
 
@@ -50,6 +51,7 @@ export function SaRoutes() {
         <Route path="/superadmin/cidades" element={p(<SaCidadesPage />, true)} />
         <Route path="/superadmin/migracoes" element={p(<SaMigracaoPage />, true)} />
         <Route path="/superadmin/faturas" element={p(<SaFaturasPage />, true)} />
+        <Route path="/superadmin/operadores" element={p(<SaOperadoresPage />, true)} />
         <Route path="/superadmin/auditoria" element={p(<SaAuditoriaPage />)} />
         <Route path="*" element={<Navigate to="/superadmin" replace />} />
       </Routes>

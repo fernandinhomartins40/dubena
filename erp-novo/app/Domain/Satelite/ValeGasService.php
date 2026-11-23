@@ -2,7 +2,13 @@
 
 namespace App\Domain\Satelite;
 
+use App\Domain\Caixa\CaixaService;
+use App\Domain\Financeiro\BaixaService;
 use App\Domain\Financeiro\FinanceiroService;
+use App\Models\Caixa\ContaMovimento;
+use App\Models\Financeiro\Financeiro;
+use App\Models\Financeiro\FinanceiroParcela;
+use App\Models\Pedido\Pedido;
 use App\Models\Satelite\ValeGas;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -14,8 +20,11 @@ use Illuminate\Validation\ValidationException;
  */
 class ValeGasService
 {
-    public function __construct(private FinanceiroService $financeiro)
-    {
+    public function __construct(
+        private FinanceiroService $financeiro,
+        private CaixaService $caixa,
+        private BaixaService $baixas,
+    ) {
     }
 
     /** @param array<string,mixed> $dados */
@@ -108,6 +117,66 @@ class ValeGasService
         }
 
         return $this->mudarSituacao($vale, SituacaoValeGas::UTILIZADO, $pedidoId);
+    }
+
+    /**
+     * Baixa o título do pedido na parte coberta pelo vale (decisão do dono
+     * 22/11). Sem isto o título nascia pelo valor cheio e o malote cobrava do
+     * entregador também a parte que o cliente pagou com o vale.
+     *
+     * Quitação SEM movimento de caixa: o dinheiro do vale já entrou pelo título
+     * do próprio vale. Distribui pelas parcelas em ordem; vale maior que o
+     * pedido quita o título e o excedente não vira crédito (não há troco de vale).
+     *
+     * Chamar na transação da conclusão, depois de o título existir: o reenvio da
+     * conclusão devolve a comprovação antes de chegar aqui, então não baixa duas vezes.
+     */
+    public function abaterNoTitulo(ValeGas $vale, Pedido $pedido): void
+    {
+        $titulo = Financeiro::withoutTenant()
+            ->where('empresa_id', $pedido->empresa_id)
+            ->where('origem', 'pedido')->where('origem_id', $pedido->id)->where('cancelado', false)
+            ->first();
+        if ($titulo === null) {
+            return; // pedido de valor zero não gera título: nada a abater
+        }
+
+        // Em centavos: comparar float de dinheiro erra por 0,01.
+        $restante = (int) round((float) $vale->valor * 100);
+        $parcelas = FinanceiroParcela::withoutTenant()
+            ->where('financeiro_id', $titulo->id)->where('baixado', false)
+            ->orderBy('numero')->get();
+        foreach ($parcelas as $parcela) {
+            if ($restante <= 0) {
+                break;
+            }
+            $parte = min($restante, (int) round((float) $parcela->valor * 100));
+            $this->caixa->quitarSemMovimento((int) $parcela->id, (int) $pedido->empresa_id, $parte / 100, "vale_gas:{$vale->id}");
+            $restante -= $parte;
+        }
+    }
+
+    /**
+     * Cancelamento de pedido pago (em parte) com vale: reabre o que o vale
+     * quitou, senão o estorno do título recusaria ("parcela baixada") e o
+     * pedido não cancelaria. Só as parcelas sem movimento de caixa — a parte
+     * recebida em dinheiro segue a regra normal (estornar o caixa antes).
+     */
+    public function aoCancelarPedido(Pedido $pedido): void
+    {
+        if (! ValeGas::withoutTenant()->where('empresa_id', $pedido->empresa_id)->where('pedido_id', $pedido->id)->exists()) {
+            return;
+        }
+
+        $titulo = Financeiro::withoutTenant()
+            ->where('empresa_id', $pedido->empresa_id)
+            ->where('origem', 'pedido')->where('origem_id', $pedido->id)->where('cancelado', false)
+            ->first();
+        foreach ($titulo?->parcelas()->where('baixado', true)->get() ?? [] as $parcela) {
+            if (! ContaMovimento::withoutTenant()->where('financeiroparcela_id', $parcela->id)->exists()) {
+                $this->baixas->reabrir((int) $parcela->id, (int) $pedido->empresa_id, 'cancelamento:vale_gas');
+            }
+        }
     }
 
     private function gerarCodigo(): string

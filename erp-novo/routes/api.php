@@ -84,6 +84,7 @@ use App\Http\Controllers\Api\SuperAdmin\PainelController as SuperAdminPainelCont
 use App\Http\Controllers\Api\SuperAdmin\PlanoController as SuperAdminPlanoController;
 use App\Http\Controllers\Api\SuperAdmin\RevendaController as SuperAdminRevendaController;
 use App\Http\Controllers\Api\SuperAdmin\FaturaController as SuperAdminFaturaController;
+use App\Http\Controllers\Api\SuperAdmin\OperadorController as SuperAdminOperadorController;
 use App\Models\Saas\PlatformAdmin;
 use Illuminate\Support\Facades\Route;
 
@@ -157,6 +158,8 @@ Route::middleware(['auth:sanctum', 'tenant', 'tenant.saas', 'licenca.rota', 'thr
         Route::get('seguranca/sessoes', [SegurancaController::class, 'sessoes']);
         Route::delete('seguranca/sessoes/{id}', [SegurancaController::class, 'revogarSessao'])->whereNumber('id');
         Route::post('seguranca/sessoes/revogar-outras', [SegurancaController::class, 'revogarOutras']);
+        // A1 — troca de senha pelo próprio usuário (exige a atual).
+        Route::put('seguranca/senha', [SegurancaController::class, 'trocarSenha'])->middleware('throttle:login');
         // Política de senha da empresa (admin de acessos).
         Route::get('seguranca/politica-senha', [SegurancaController::class, 'politicaSenhaShow']);
         Route::put('seguranca/politica-senha', [SegurancaController::class, 'politicaSenhaUpdate']);
@@ -200,11 +203,10 @@ Route::middleware(['auth:sanctum', 'tenant', 'tenant.saas', 'licenca.rota', 'thr
         // PIE P2-A-05 (parte 3) — "Minhas faturas": o que a plataforma cobra da revenda.
         Route::get('assinatura/faturas', [AssinaturaController::class, 'faturas']);
 
-        // Cidades da plataforma (P3) — catálogo + vínculo empresa↔cidade.
+        // Cidades da plataforma (P3) — a revenda LÊ o catálogo e escolhe as
+        // cidades que atende. Criar/editar/apagar é só em /superadmin/cidades
+        // (decisão de 22/11): o catálogo é global, e a revenda mexia nele sem trilha.
         Route::get('cidades', [CidadeController::class, 'index']);
-        Route::post('cidades', [CidadeController::class, 'store']);
-        Route::put('cidades/{id}', [CidadeController::class, 'update'])->whereNumber('id');
-        Route::delete('cidades/{id}', [CidadeController::class, 'destroy'])->whereNumber('id');
         Route::get('empresas/{id}/cidades', [CidadeController::class, 'cidadesDaEmpresa'])->whereNumber('id');
         Route::put('empresas/{id}/cidades', [CidadeController::class, 'definirCidadesDaEmpresa'])->whereNumber('id');
 
@@ -1084,6 +1086,13 @@ Route::prefix('superadmin')->group(function () {
             // PIE P2-A-01 — revenda nova pelo produto (tenant + empresa + dono +
             // catálogo + assinatura numa transação). Substitui o JSON por console.
             Route::post('revendas', [SuperAdminRevendaController::class, 'store']);
+            // Convite novo do dono da revenda (link perdido ou vencido).
+            Route::post('revendas/{id}/convite', [SuperAdminRevendaController::class, 'convite'])->whereNumber('id');
+
+            // Operadores da plataforma (criar suporte, trocar papel, desativar).
+            Route::get('operadores', [SuperAdminOperadorController::class, 'index']);
+            Route::post('operadores', [SuperAdminOperadorController::class, 'store']);
+            Route::put('operadores/{id}', [SuperAdminOperadorController::class, 'update'])->whereNumber('id');
 
             Route::put('empresas/{id}/assinatura', [SuperAdminEmpresaController::class, 'definirAssinatura'])->whereNumber('id');
             Route::put('empresas/{id}/assinatura/status', [SuperAdminEmpresaController::class, 'alterarStatus'])->whereNumber('id');
@@ -1098,6 +1107,8 @@ Route::prefix('superadmin')->group(function () {
 
             // PIE P2-A-05 (parte 3) — faturas da plataforma às revendas.
             Route::get('faturas', [SuperAdminFaturaController::class, 'index']);
+            Route::post('faturas/{id}/cancelar', [SuperAdminFaturaController::class, 'cancelar'])->whereNumber('id');
+            Route::post('faturas/{id}/segunda-via', [SuperAdminFaturaController::class, 'segundaVia'])->whereNumber('id');
 
             // Ferramenta de MIGRAÇÃO de sistemas antigos. Cross-tenant por natureza
             // (lê o banco legado inteiro e pode criar empresas), daí ficar aqui.

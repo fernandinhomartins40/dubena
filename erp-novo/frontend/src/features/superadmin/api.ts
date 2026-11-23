@@ -87,6 +87,19 @@ export interface SaFatura {
   empresa_id: number | null
   empresa: string | null
   plano: string | null
+  /** Só na resposta da 2ª via. */
+  copia_e_cola?: string | null
+  reusada?: boolean
+}
+
+/** PIE decisão 9 — operador da plataforma (gestão só do dono). */
+export interface SaOperador {
+  id: number
+  nome: string
+  email: string
+  papel: 'dono' | 'suporte'
+  ativo: boolean
+  twofa_habilitado: boolean
 }
 
 export interface SaDashboard {
@@ -107,6 +120,10 @@ export interface SaEmpresa {
   ativo: boolean
   plano: string | null
   status_assinatura: string | null
+  /** Situação atual + destinos que a máquina de estados aceita (o backend decide). */
+  destinos_assinatura?: string[]
+  /** Assinatura por empresa que a migração da B1 deixou para decisão do plano da rede. */
+  assinatura_divergente?: boolean
 }
 
 export interface SaPlano {
@@ -195,6 +212,41 @@ export const useSaFaturas = (filtros: { competencia?: string; situacao?: string 
     })).data.data,
   })
 
+export function useSaFaturaAcoes() {
+  const qc = useQueryClient()
+  const inval = () => qc.invalidateQueries({ queryKey: ['sa', 'faturas'] })
+  return {
+    cancelar: useMutation({
+      mutationFn: async ({ id, motivo }: { id: number; motivo: string }) => (await saApi.post(`/faturas/${id}/cancelar`, { motivo })).data.data,
+      onSuccess: inval,
+    }),
+    segundaVia: useMutation({
+      mutationFn: async (id: number) => (await saApi.post<{ data: SaFatura }>(`/faturas/${id}/segunda-via`)).data.data,
+      onSuccess: inval,
+    }),
+  }
+}
+
+export const useSaOperadores = () =>
+  useQuery<SaOperador[]>({ queryKey: ['sa', 'operadores'], queryFn: async () => (await saApi.get('/operadores')).data.data })
+
+export function useSaOperadorAcoes() {
+  const qc = useQueryClient()
+  const inval = () => qc.invalidateQueries({ queryKey: ['sa', 'operadores'] })
+  return {
+    criar: useMutation({
+      mutationFn: async (body: { nome: string; email: string; password: string; papel: 'dono' | 'suporte' }) =>
+        (await saApi.post('/operadores', body)).data.data as SaOperador,
+      onSuccess: inval,
+    }),
+    alterar: useMutation({
+      mutationFn: async ({ id, ...body }: { id: number; papel?: 'dono' | 'suporte'; ativo?: boolean }) =>
+        (await saApi.put(`/operadores/${id}`, body)).data.data as SaOperador,
+      onSuccess: inval,
+    }),
+  }
+}
+
 export const useSaEmpresas = (q?: string) =>
   useQuery<SaEmpresa[]>({
     queryKey: ['sa', 'empresas', q ?? ''],
@@ -248,6 +300,15 @@ export function useSaProvisionarRevenda() {
   return useMutation({
     mutationFn: async (body: SaNovaRevenda) => (await saApi.post<{ data: SaRevendaCriada }>('/revendas', body)).data.data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sa', 'empresas'] }),
+  })
+}
+
+/** Convite novo do dono da revenda (o anterior deixa de valer). O token só existe nesta resposta. */
+export function useSaReemitirConvite() {
+  return useMutation({
+    mutationFn: async (empresaId: number) =>
+      // Sem genérico no `post`: o `pie-costura` não reconhece a chamada com `<...>`.
+      (await saApi.post(`/revendas/${empresaId}/convite`)).data.data as Pick<SaRevendaCriada, 'dono' | 'convite'>,
   })
 }
 

@@ -12,6 +12,8 @@ export interface RelatorioDef {
   mes?: boolean
   /** corte em dias (clientes sem compra) — o backend declara em `extras`. */
   dias?: boolean
+  /** permissão além de `relatorio.view` (o backend responde 403 sem ela). */
+  permissao?: string
 }
 
 export const RELATORIOS: RelatorioDef[] = [
@@ -20,7 +22,8 @@ export const RELATORIOS: RelatorioDef[] = [
   { slug: 'dre', titulo: 'DRE (resultado)', periodo: true },
   { slug: 'movimentacao-caixa', titulo: 'Movimentação de caixa', periodo: true },
   { slug: 'fechamentos-caixa', titulo: 'Fechamentos de caixa', periodo: true },
-  { slug: 'comissoes', titulo: 'Comissões por colaborador', periodo: true },
+  // Remuneração de todo o quadro: mesma chave da aba de comissões do RH (decisão 22/11).
+  { slug: 'comissoes', titulo: 'Comissões por colaborador', periodo: true, permissao: 'colaborador.remuneracao.view' },
   { slug: 'vale-gas', titulo: 'Vale-gás por situação', periodo: true },
   { slug: 'estoque-baixo', titulo: 'Estoque abaixo do mínimo', periodo: false },
   { slug: 'comodatos', titulo: 'Comodatos em aberto', periodo: false },
@@ -39,6 +42,11 @@ export const RELATORIOS: RelatorioDef[] = [
   { slug: 'fluxo-caixa', titulo: 'Fluxo de caixa projetado', periodo: true },
   { slug: 'clientes-sem-compra', titulo: 'Clientes sem compra (inativos)', periodo: false, dias: true },
 ]
+
+/** Só os relatórios que o usuário pode abrir — sem isto o item dava 403 ao consultar. */
+export function relatoriosVisiveis(can: (permissao: string) => boolean): RelatorioDef[] {
+  return RELATORIOS.filter((r) => !r.permissao || can(r.permissao))
+}
 
 export function useRelatorio(slug: string, params: Record<string, unknown>, enabled: boolean) {
   return useQuery<unknown>({

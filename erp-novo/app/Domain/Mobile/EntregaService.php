@@ -12,6 +12,7 @@ use App\Models\Pedido\Pedido;
 use App\Models\Pedido\PedidoComprovacao;
 use App\Models\Pedido\PedidoOcorrencia;
 use App\Models\Pedido\PedidoSituacao;
+use App\Models\Satelite\ValeGas;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -178,6 +179,12 @@ class EntregaService
                 // o cliente cancelou não volta a CONCLUIDO pela mão do entregador.
                 // A exceção desfaz a comprovação junto (mesma transação).
                 $this->pedidos->mudarSituacao($pedido, $concluida->id, $entregadorUserId, [EfeitoPedido::PENDENTE]);
+
+                // Depois do mudarSituacao, que é quem cria o título. Na mesma
+                // transação do resgate: falhou a baixa, o vale volta a PAGO.
+                if ($pagamento['vale_gas_id'] !== null) {
+                    $this->valeGas->abaterNoTitulo(ValeGas::query()->findOrFail($pagamento['vale_gas_id']), $atual);
+                }
 
                 return $comprovacao;
             });

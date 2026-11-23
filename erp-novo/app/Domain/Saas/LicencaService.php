@@ -184,10 +184,10 @@ class LicencaService
     }
 
     /**
-     * Revenda suspensa: o núcleo fica só leitura (P2-A-05). Sem assinatura
-     * (ou com ela cancelada) NÃO entra aqui — isso já nega os módulos
-     * opcionais, e travar o núcleo de quem não tem contrato mudaria a regra de
-     * quem opera antes da conversão (ver `SituacaoAssinatura`).
+     * Revenda suspensa ou cancelada: o núcleo fica só leitura (P2-A-05 e
+     * decisão do dono de 22/11). Sem assinatura nenhuma NÃO entra aqui — isso
+     * já nega os módulos opcionais, e travar o núcleo de quem não tem contrato
+     * mudaria a regra de quem opera antes da conversão (ver `SituacaoAssinatura`).
      */
     public function nucleoSomenteLeitura(?int $empresaId = null): bool
     {
@@ -214,6 +214,12 @@ class LicencaService
                 'sem_assinatura',
                 "{$nome}: a empresa não tem plano contratado.",
                 'Procure o suporte da plataforma para contratar um plano.',
+            ],
+            // Cancelada não tem o que "regularizar": o contrato acabou.
+            $situacao === SituacaoAssinatura::CANCELADA => [
+                'assinatura_cancelada',
+                "{$nome}: a assinatura foi cancelada. O sistema está somente leitura: consulte e exporte os seus dados.",
+                'Para voltar a operar, contrate um plano com a plataforma. Veja em "Meu plano".',
             ],
             $situacao->nucleoSomenteLeitura() => [
                 'assinatura_'.$situacao->value,

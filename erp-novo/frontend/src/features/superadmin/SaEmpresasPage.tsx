@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Building2, CreditCard, SlidersHorizontal, Ban, CheckCircle2, AlertTriangle, Plus, Copy } from 'lucide-react'
+import { Building2, CreditCard, SlidersHorizontal, Ban, CheckCircle2, AlertTriangle, Plus, Copy, MailPlus } from 'lucide-react'
 import {
   Button, Badge, type Column, Field, Input, Switch, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
   ResourceList, FormDialog, SearchBar, AsyncState, StatCard, toast,
 } from '@/components/ui'
 import {
   useSaEmpresas, useSaEmpresaAcoes, useSaPlanos, useSaRecursos, useSaOverride,
-  useSaLimites, useSaLimiteOverride, useSaProvisionarRevenda, linkDoConvite,
+  useSaLimites, useSaLimiteOverride, useSaProvisionarRevenda, useSaReemitirConvite, linkDoConvite,
   ehDono, type SaEmpresa, type SaRevendaCriada,
 } from './api'
 import { useSaAuth } from './auth'
@@ -35,6 +35,7 @@ export function SaEmpresasPage() {
   const [recursosDe, setRecursosDe] = useState<SaEmpresa | null>(null)
   const [acesso, setAcesso] = useState<{ empresa: SaEmpresa; acao: 'suspender' | 'reativar' } | null>(null)
   const [novaRevenda, setNovaRevenda] = useState(false)
+  const [conviteDe, setConviteDe] = useState<SaEmpresa | null>(null)
 
   const todas = data ?? []
   const ativas = todas.filter((e) => e.ativo).length
@@ -51,7 +52,16 @@ export function SaEmpresasPage() {
       ),
     },
     { key: 'plano', header: 'Plano', cell: (v) => v.plano ? <Badge variant="outline">{v.plano}</Badge> : <span className="text-muted-foreground">—</span> },
-    { key: 'status', header: 'Assinatura', cell: (v) => statusBadge(v.status_assinatura) },
+    {
+      key: 'status', header: 'Assinatura',
+      cell: (v) => (
+        <div className="flex flex-wrap items-center gap-1">
+          {statusBadge(v.status_assinatura)}
+          {/* B1: contrato por empresa que a migração não unificou; definir o plano da rede o substitui. */}
+          {v.assinatura_divergente && <Badge variant="warning" title="Contratos diferentes entre as empresas do tenant: defina o plano da rede em Assinatura.">Aguardando plano da rede</Badge>}
+        </div>
+      ),
+    },
     { key: 'ativo', header: 'Acesso', cell: (v) => v.ativo ? <Badge variant="success">Ativa</Badge> : <Badge variant="destructive">Suspensa</Badge> },
     {
       key: 'acoes', header: '', align: 'right',
@@ -59,6 +69,7 @@ export function SaEmpresasPage() {
         <div className="flex items-center justify-end gap-1">
           {dono && <Button variant="ghost" size="icon" aria-label="Assinatura" onClick={() => setAssinaturaDe(v)}><CreditCard size={15} /></Button>}
           {dono && <Button variant="ghost" size="icon" aria-label="Recursos" onClick={() => setRecursosDe(v)}><SlidersHorizontal size={15} /></Button>}
+          {dono && <Button variant="ghost" size="icon" aria-label="Novo convite do dono" onClick={() => setConviteDe(v)}><MailPlus size={15} /></Button>}
           {v.ativo ? (
             <Button variant="ghost" size="icon" aria-label="Suspender" onClick={() => setAcesso({ empresa: v, acao: 'suspender' })}><Ban size={15} /></Button>
           ) : (
@@ -99,6 +110,7 @@ export function SaEmpresasPage() {
         <RecursosDialog empresa={recursosDe} onClose={() => setRecursosDe(null)} />
       )}
       {acesso && <AcessoDialog {...acesso} onClose={() => setAcesso(null)} />}
+      {conviteDe && <ConviteDialog empresa={conviteDe} onClose={() => setConviteDe(null)} />}
     </>
   )
 }
@@ -170,21 +182,13 @@ export function NovaRevendaDialog({ onClose }: { onClose: () => void }) {
   }
 
   if (criada) {
-    const link = linkDoConvite({ email: criada.dono.email, token: criada.convite.token })
     return (
       <FormDialog open onOpenChange={(v) => !v && onClose()} title="Revenda criada" confirmLabel="Fechar" onConfirm={onClose} widthClass="max-w-2xl">
         <p className="text-sm">
           Plano <strong>{criada.plano}</strong> ({criada.status_assinatura}{criada.trial_ate ? ` até ${new Date(`${criada.trial_ate}T12:00:00`).toLocaleDateString('pt-BR')}` : ''}).
           O dono <strong>{criada.dono.email}</strong> define a própria senha por este link:
         </p>
-        <div role="alert" className="my-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
-          Copie agora: o link aparece <strong>só uma vez</strong> e vale até {new Date(criada.convite.expira_em).toLocaleString('pt-BR')}.
-          Envie apenas ao dono da revenda — quem abrir o link define a senha dele.
-        </div>
-        <div className="flex gap-2">
-          <Input readOnly value={link} aria-label="Link de convite do dono" onFocus={(e) => e.currentTarget.select()} />
-          <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(link).then(() => toast.success('Link copiado.')) }}><Copy /> Copiar</Button>
-        </div>
+        <ConviteLink dono={criada.dono} convite={criada.convite} />
       </FormDialog>
     )
   }
@@ -213,6 +217,51 @@ export function NovaRevendaDialog({ onClose }: { onClose: () => void }) {
         <Field label="E-mail do dono" required error={erros.dono_email}><Input type="email" value={form.dono_email} onChange={(e) => set('dono_email')(e.target.value)} /></Field>
       </div>
     </FormDialog>
+  )
+}
+
+/** Link do convite do dono — aparece uma vez só (o banco guarda o hash). */
+function ConviteLink({ dono, convite }: Pick<SaRevendaCriada, 'dono' | 'convite'>) {
+  const link = linkDoConvite({ email: dono.email, token: convite.token })
+  return (
+    <>
+      <div role="alert" className="my-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+        Copie agora: o link aparece <strong>só uma vez</strong> e vale até {new Date(convite.expira_em).toLocaleString('pt-BR')}.
+        Envie apenas ao dono da revenda — quem abrir o link define a senha dele.
+      </div>
+      <div className="flex gap-2">
+        <Input readOnly value={link} aria-label="Link de convite do dono" onFocus={(e) => e.currentTarget.select()} />
+        <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(link).then(() => toast.success('Link copiado.')) }}><Copy /> Copiar</Button>
+      </div>
+    </>
+  )
+}
+
+/**
+ * Convite novo do dono (link perdido ou vencido). Pergunta antes: o link
+ * anterior morre, e quem abrir o novo define a senha do dono.
+ */
+export function ConviteDialog({ empresa, onClose }: { empresa: SaEmpresa; onClose: () => void }) {
+  const reemitir = useSaReemitirConvite()
+  const nome = empresa.nome_fantasia || empresa.razao_social
+  if (reemitir.data) {
+    return (
+      <FormDialog open onOpenChange={(v) => !v && onClose()} title={`Convite — ${nome}`} confirmLabel="Fechar" onConfirm={onClose} widthClass="max-w-2xl">
+        <p className="text-sm">O dono <strong>{reemitir.data.dono.email}</strong> define a senha por este link:</p>
+        <ConviteLink {...reemitir.data} />
+      </FormDialog>
+    )
+  }
+  return (
+    <FormDialog
+      open onOpenChange={(v) => !v && onClose()}
+      title={`Novo convite do dono — ${nome}?`}
+      description="Gera um link novo para o dono definir a senha. O link anterior deixa de valer. A ação é auditada."
+      confirmLabel="Gerar convite" loading={reemitir.isPending}
+      onConfirm={async () => {
+        try { await reemitir.mutateAsync(empresa.id) } catch (e: any) { toast.error(e?.response?.data?.message ?? 'Não foi possível gerar o convite.') }
+      }}
+    >{null}</FormDialog>
   )
 }
 
@@ -259,7 +308,9 @@ function AssinaturaDialog({ empresa, onClose }: { empresa: SaEmpresa; onClose: (
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
-            {Object.entries(STATUS_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+            {/* Só os destinos que a máquina de estados aceita (vêm do backend):
+                oferecer os demais só produzia um 422 evitável. */}
+            {(empresa.destinos_assinatura ?? Object.keys(STATUS_LABEL)).map((k) => <SelectItem key={k} value={k}>{STATUS_LABEL[k] ?? k}</SelectItem>)}
           </SelectContent>
         </Select>
       </Field>

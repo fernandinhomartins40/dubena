@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { ShieldCheck, Smartphone, KeyRound, Monitor, LogOut } from 'lucide-react'
 import {
   PageHeader, Card, CardHeader, CardTitle, CardDescription, CardContent,
@@ -7,7 +7,7 @@ import {
 import { data as fmtData } from '@/lib/format'
 import {
   useTwoFactorStatus, useTwoFactorSetup, useTwoFactorConfirm, useTwoFactorDisable,
-  useSessoes, useRevogarSessao, useRevogarOutras,
+  useSessoes, useRevogarSessao, useRevogarOutras, useTrocarSenha,
 } from './api'
 
 /**
@@ -17,10 +17,58 @@ import {
 export function SegurancaPage() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Segurança" subtitle="Verificação em duas etapas e sessões ativas" />
+      <PageHeader title="Segurança" subtitle="Senha, verificação em duas etapas e sessões ativas" />
+      <TrocarSenhaCard />
       <DoisFatoresCard />
       <SessoesCard />
     </div>
+  )
+}
+
+/** A1 — o próprio usuário troca a senha (exige a atual; a política vem do backend). */
+export function TrocarSenhaCard() {
+  const trocar = useTrocarSenha()
+  const vazio = { senha_atual: '', password: '', password_confirmation: '' }
+  const [form, setForm] = useState(vazio)
+  const [erros, setErros] = useState<Record<string, string>>({})
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault()
+    setErros({})
+    try {
+      const r = await trocar.mutateAsync(form)
+      setForm(vazio)
+      toast.success(r.message)
+    } catch (err: any) {
+      const d = err?.response?.data
+      setErros(Object.fromEntries(Object.entries(d?.errors ?? {}).map(([k, v]) => [k, (v as string[])[0]])))
+      toast.error(d?.message ?? 'Não foi possível trocar a senha.')
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><KeyRound size={18} /> Trocar senha</CardTitle>
+        <CardDescription>As outras sessões da sua conta são encerradas; esta continua aberta.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="grid max-w-md gap-3" onSubmit={salvar} noValidate>
+          <Field label="Senha atual" required error={erros.senha_atual}>
+            <Input type="password" autoComplete="current-password" value={form.senha_atual} onChange={(e) => setForm({ ...form, senha_atual: e.target.value })} />
+          </Field>
+          <Field label="Nova senha" required error={erros.password}>
+            <Input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          </Field>
+          <Field label="Confirme a nova senha" required>
+            <Input type="password" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => setForm({ ...form, password_confirmation: e.target.value })} />
+          </Field>
+          <div>
+            <Button type="submit" loading={trocar.isPending} disabled={!form.senha_atual || !form.password || !form.password_confirmation}>Trocar senha</Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   )
 }
 

@@ -147,6 +147,89 @@ class FaturamentoPlataforma
     }
 
     /**
+     * Cancela uma fatura aberta (cobrança emitida por engano, plano trocado,
+     * cortesia). Paga não cancela: dinheiro recebido se devolve por estorno, não
+     * apagando a dívida que ele quitou.
+     *
+     * Não reativa a assinatura sozinha: a suspensão pode ter outro motivo (trial
+     * vencido, decisão do dono), e quem cancelou decide isso pela tela de
+     * assinatura. A cobrança no PSP não é cancelada (o contrato do driver não
+     * tem essa operação); ela expira, e um pagamento tardio cai no `baixar()`
+     * como "não está aberta", com log do txid.
+     */
+    public function cancelar(int $id, string $motivo): FaturaPlataforma
+    {
+        return DB::transaction(function () use ($id, $motivo) {
+            $fatura = FaturaPlataforma::query()->lockForUpdate()->findOrFail($id);
+            if ($fatura->situacao === FaturaPlataforma::CANCELADA) {
+                return $fatura;
+            }
+            if ($fatura->situacao !== FaturaPlataforma::ABERTA) {
+                throw ValidationException::withMessages(['situacao' => 'Fatura paga não pode ser cancelada.']);
+            }
+
+            $fatura->forceFill(['situacao' => FaturaPlataforma::CANCELADA])->save();
+            $this->auditoria->registrar('fatura.cancelada', $fatura->empresa_id, 'plataforma_faturas', $fatura->id,
+                ['situacao' => FaturaPlataforma::ABERTA], ['situacao' => FaturaPlataforma::CANCELADA, 'competencia' => $fatura->competencia], $motivo);
+
+            return $fatura;
+        });
+    }
+
+    /**
+     * 2ª via: devolve o copia-e-cola da cobrança se ela ainda vale no PSP; se
+     * venceu, registra outra (txid novo) pelo mesmo emissor fail-closed — sem a
+     * credencial da plataforma em produção, não há 2ª via nova.
+     *
+     * Reusar enquanto vale evita duas cobranças vivas para a mesma fatura: o
+     * cliente pagaria as duas e a segunda cairia no "já paga".
+     *
+     * @return array<string, mixed>
+     */
+    public function segundaVia(int $id): array
+    {
+        return DB::transaction(function () use ($id) {
+            $fatura = FaturaPlataforma::query()->lockForUpdate()->findOrFail($id);
+            if ($fatura->situacao !== FaturaPlataforma::ABERTA) {
+                throw ValidationException::withMessages(['situacao' => 'Só fatura aberta tem 2ª via.']);
+            }
+
+            // `updated_at` marca a última emissão: a fatura aberta só é gravada
+            // ao emitir a cobrança (e aqui, ao reemitir).
+            $reusada = filled($fatura->copia_e_cola) && now()->lte($this->validadeDaCobranca($fatura, $fatura->updated_at));
+            if (! $reusada) {
+                [$driver, $credencial] = $this->emissor();
+                $txid = Str::lower(Str::random(32));
+                $expira = max(3600, (int) now()->diffInSeconds($this->validadeDaCobranca($fatura, now())));
+                $emissao = $driver->criarCobranca(['txid' => $txid, 'valor' => (float) $fatura->valor, 'expira_segundos' => $expira], $credencial);
+
+                $fatura->forceFill([
+                    'txid' => $txid,
+                    'psp' => $driver->nome(),
+                    'copia_e_cola' => $emissao['copia_e_cola'],
+                    'qrcode' => $emissao['qrcode'] ?? null,
+                ])->save();
+            }
+
+            $this->auditoria->registrar('fatura.segunda_via', $fatura->empresa_id, 'plataforma_faturas', $fatura->id,
+                null, ['competencia' => $fatura->competencia, 'reusada' => $reusada]);
+
+            return $this->apresentar($fatura, comCobranca: true) + ['reusada' => $reusada];
+        });
+    }
+
+    /**
+     * Até quando a cobrança emitida em `$emitidaEm` vale no PSP: fim da carência
+     * contada do vencimento — ou do dia da emissão, se ela foi depois dele.
+     */
+    private function validadeDaCobranca(FaturaPlataforma $fatura, \DateTimeInterface $emitidaEm): Carbon
+    {
+        $base = Carbon::instance($emitidaEm)->startOfDay()->max($fatura->vencimento->copy()->startOfDay());
+
+        return $base->addDays(Assinatura::carenciaDias())->endOfDay();
+    }
+
+    /**
      * Faturas que valem para a empresa (as do tenant dela), mais recentes primeiro.
      *
      * @return list<array<string, mixed>>
@@ -262,10 +345,9 @@ class FaturamentoPlataforma
             ]);
 
             // A cobrança vale até o fim da carência: pagar no último dia dela
-            // ainda evita a suspensão.
-            $expira = max(3600, (int) now()->diffInSeconds(
-                $vencimento->copy()->addDays(Assinatura::carenciaDias())->endOfDay(),
-            ));
+            // ainda evita a suspensão. Mesma conta que a 2ª via usa para saber
+            // se a cobrança ainda vale.
+            $expira = max(3600, (int) now()->diffInSeconds($this->validadeDaCobranca($fatura, now())));
             $emissao = $driver->criarCobranca(['txid' => $txid, 'valor' => $preco, 'expira_segundos' => $expira], $credencial);
 
             $fatura->forceFill([

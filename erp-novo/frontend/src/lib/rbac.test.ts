@@ -39,14 +39,14 @@ describe('normalizarMe', () => {
   it('achata o shape {user,tenant} do backend novo', () => {
     const u = normalizarMe({
       user: { id: 9, name: 'B', email: 'b@x.com', support: true, roles: ['Adm'], permissions: ['x.y'] },
-      tenant: { empresa_id: 5, grupo_id: 2 },
+      tenant: { empresa_id: 5, grupo_id: 2, cor_marca: '#7c3aed' },
     })
-    expect(u).toMatchObject({ id: 9, empresa_id: 5, grupo_id: 2, is_support: true, roles: ['Adm'], permissions: ['x.y'] })
+    expect(u).toMatchObject({ id: 9, empresa_id: 5, grupo_id: 2, is_support: true, roles: ['Adm'], permissions: ['x.y'], cor_marca: '#7c3aed' })
   })
 
   it('tolera o shape plano e defaults', () => {
     const u = normalizarMe({ id: 3, name: 'C', email: 'c@x.com' })
-    expect(u).toMatchObject({ id: 3, empresa_id: null, grupo_id: null, is_support: false, roles: [], permissions: [] })
+    expect(u).toMatchObject({ id: 3, empresa_id: null, grupo_id: null, is_support: false, roles: [], permissions: [], cor_marca: null })
   })
 })
 

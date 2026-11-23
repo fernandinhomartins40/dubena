@@ -229,7 +229,7 @@ function AssistenteMigracao({ id, onFechar }: { id: number; onFechar: () => void
       const r = await conectar.mutateAsync(id)
       toast.success(`Conectado. ${r.tabelas?.length ?? 0} tabela(s) encontrada(s).`)
     } catch (e: any) {
-      toast.error(e?.response?.data?.erro ?? 'Falha ao conectar.')
+      toast.error(e?.response?.data?.message ?? 'Falha ao conectar.')
     }
   }
 
@@ -238,7 +238,7 @@ function AssistenteMigracao({ id, onFechar }: { id: number; onFechar: () => void
       await diagnosticar.mutateAsync(id)
       toast.success('Diagnóstico concluído. Nada foi gravado ainda.')
     } catch (e: any) {
-      toast.error(e?.response?.data?.erro ?? 'Falha no diagnóstico.')
+      toast.error(e?.response?.data?.message ?? 'Falha no diagnóstico.')
     }
   }
 
@@ -378,7 +378,7 @@ function AssistenteMigracao({ id, onFechar }: { id: number; onFechar: () => void
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-wrap items-center gap-2">
-                    <Button variant="outline" onClick={() => simular.mutate(id)} disabled={simular.isPending}>
+                    <Button variant="outline" onClick={() => simular.mutate(id, { onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Falha na simulação.') })} disabled={simular.isPending}>
                       <FlaskConical size={16} /> Simular (não grava)
                     </Button>
                     <Button onClick={onExecutar} disabled={executar.isPending || migracao.status === 'migrando'}>

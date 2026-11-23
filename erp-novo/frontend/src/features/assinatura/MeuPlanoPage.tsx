@@ -1,8 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, CircleSlash } from 'lucide-react'
-import { api } from '@/lib/api'
 import { AsyncState, Badge, Card, CardContent, CardHeader, CardTitle, PageHeader } from '@/components/ui'
 import { MinhasFaturas } from './MinhasFaturas'
+import { useMeuPlano } from './useMeuPlano'
 
 export interface MeuPlano {
   assinatura: null | {
@@ -26,7 +25,7 @@ function aviso(a: NonNullable<MeuPlano['assinatura']>): string | null {
   if (a.status === 'trial') return a.vigente ? `Período de teste até ${data(a.vencimento) ?? 'sem data definida'}.` : 'O período de teste terminou. Contrate o plano com a plataforma para continuar.'
   if (a.status === 'em_atraso') return `Pagamento em atraso. Tudo continua funcionando até ${data(a.carencia_ate) ?? 'o fim da carência'}; depois o sistema fica só para consulta. Regularize com a plataforma.`
   if (a.status === 'suspensa') return 'Assinatura suspensa: o sistema está em modo de consulta. Notas fiscais já iniciadas continuam podendo ser concluídas. Regularize com a plataforma.'
-  if (a.status === 'cancelada') return 'O contrato foi encerrado. Os módulos do plano estão desligados.'
+  if (a.status === 'cancelada') return 'Assinatura cancelada — somente leitura. Você pode consultar e exportar os seus dados, mas não criar nem alterar nada. Notas fiscais já iniciadas continuam podendo ser concluídas. Para voltar a operar, contrate um plano com a plataforma.'
   return null
 }
 
@@ -35,10 +34,7 @@ function aviso(a: NonNullable<MeuPlano['assinatura']>): string | null {
  * primeiro sinal de pendência era um 402 no meio da operação.
  */
 export function MeuPlanoPage() {
-  const query = useQuery<MeuPlano>({
-    queryKey: ['meu-plano'],
-    queryFn: async () => (await api.get<{ data: MeuPlano }>('/assinatura')).data.data,
-  })
+  const query = useMeuPlano()
   const a = query.data?.assinatura
 
   return <div>

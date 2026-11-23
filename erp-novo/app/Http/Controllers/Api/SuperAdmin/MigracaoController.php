@@ -106,10 +106,11 @@ class MigracaoController extends Controller
         try {
             return response()->json(['data' => $this->service->conectar($migracao)]);
         } catch (\Throwable $e) {
-            return response()->json([
-                'message' => 'Não foi possível conectar na origem.',
-                'erro' => $e->getMessage(),
-            ], 422);
+            // P2-E-10: a mensagem do driver (host recusado, timeout, usuário
+            // inválido) fazia desta rota uma sonda de rede. O detalhe vai ao log.
+            report($e);
+
+            return response()->json(['message' => 'Não foi possível conectar na origem. Confira host, porta, banco e credenciais; o detalhe está no log da plataforma.'], 422);
         }
     }
 
@@ -134,15 +135,13 @@ class MigracaoController extends Controller
 
             return response()->json(['data' => $diagnostico]);
         } catch (\Throwable $e) {
-            $migracao->update([
-                'status' => Migracao::STATUS_FALHOU,
-                'erro' => mb_substr($e->getMessage(), 0, 2000),
-            ]);
+            report($e);
+            // Genérica também no registro: `show` devolve `erro`, e a mensagem
+            // crua chegaria ao cliente por esse outro caminho.
+            $mensagem = 'Falha no diagnóstico. O detalhe está no log da plataforma.';
+            $migracao->update(['status' => Migracao::STATUS_FALHOU, 'erro' => $mensagem]);
 
-            return response()->json([
-                'message' => 'Falha no diagnóstico.',
-                'erro' => $e->getMessage(),
-            ], 422);
+            return response()->json(['message' => $mensagem], 422);
         }
     }
 
@@ -219,10 +218,9 @@ class MigracaoController extends Controller
         try {
             return response()->json(['data' => $this->service->executar($migracao, [], true)]);
         } catch (\Throwable $e) {
-            return response()->json([
-                'message' => 'Falha na simulação.',
-                'erro' => $e->getMessage(),
-            ], 422);
+            report($e);
+
+            return response()->json(['message' => 'Falha na simulação. O detalhe está no log da plataforma.'], 422);
         }
     }
 

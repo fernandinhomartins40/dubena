@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Caixa\MaloteService;
 use App\Domain\Estoque\EstoqueService;
+use App\Domain\Financeiro\ReconciliacaoFinanceira;
 use App\Domain\Logistica\JornadaService;
 use App\Domain\Pedido\EfeitoPedido;
 use App\Domain\Pedido\PedidoService;
 use App\Domain\Satelite\SituacaoValeGas;
+use App\Models\Caixa\ContaMovimento;
 use App\Models\Cliente\Cliente;
 use App\Models\Empresa;
 use App\Models\Estoque\Setor;
@@ -270,6 +273,75 @@ class PieEntregadorPagamentoNaEntregaTest extends TestCase
         $this->assertEquals(10, $comp->troco);
     }
 
+    /** @return array{aberto: float, baixado: float} soma das parcelas do título do pedido */
+    private function saldoDoTitulo(Pedido $p): array
+    {
+        $parcelas = $this->titulo($p)->parcelas()->get();
+
+        return [
+            'aberto' => round((float) $parcelas->where('baixado', false)->sum('valor'), 2),
+            'baixado' => round((float) $parcelas->where('baixado', true)->sum('valor_efetivado'), 2),
+        ];
+    }
+
+    private function aBaixarNoMalote(Pedido $p): float
+    {
+        $d = app(MaloteService::class)->conferir($this->empresa->id, today()->toDateString(), today()->toDateString());
+
+        return (float) collect($d['pedidos'])->firstWhere('pedido_id', $p->id)['valor_a_baixar'];
+    }
+
+    /** E1 (decisão do dono 22/11): o título é baixado na parte do vale, sem caixa. */
+    public function test_vale_parcial_baixa_o_titulo_na_parte_do_vale_e_o_malote_cobra_so_o_em_maos(): void
+    {
+        $this->vale('VG-BAIXA', 60);
+        $p = $this->pedido($this->dinheiro);
+        $payload = ['condicaopagamento_id' => (string) $this->dinheiro->id, 'valor_recebido' => '40', 'troco' => '0', 'vale_gas_codigo' => 'VG-BAIXA'];
+        $chave = '0f1e2d3c-4b5a-4968-8776-655443322110';
+
+        $this->concluir($p, $payload, $chave)->assertCreated();
+        // Reenvio com a chave e sem ela (fila de app antigo): nada baixa de novo.
+        $this->concluir($p, $payload, $chave)->assertCreated();
+        $this->concluir($p, $payload)->assertOk();
+
+        $this->assertSame(['aberto' => 40.0, 'baixado' => 60.0], $this->saldoDoTitulo($p));
+        $this->assertSame(2, $this->titulo($p)->parcelas()->count());
+        $this->assertEquals(PedidoComprovacao::where('pedido_id', $p->id)->sole()->valor_devido, $this->aBaixarNoMalote($p));
+        // O vale já entrou no caixa pelo título dele: aqui não há lançamento.
+        $this->assertSame(0, ContaMovimento::query()->count());
+        // A divisão preserva Σ parcelas = título; a baixa tem valor e data.
+        $this->assertSame([], app(ReconciliacaoFinanceira::class)
+            ->divergencias($this->empresa->id, today()->toDateString(), today()->toDateString())->all());
+    }
+
+    public function test_vale_que_cobre_o_pedido_inteiro_quita_o_titulo(): void
+    {
+        $this->vale('VG-INTEIRO', 150);
+        $p = $this->pedido($this->dinheiro);
+
+        $this->concluir($p, ['condicaopagamento_id' => (string) $this->dinheiro->id, 'valor_recebido' => '0', 'vale_gas_codigo' => 'VG-INTEIRO'])
+            ->assertCreated();
+
+        // Excedente do vale não vira crédito: quita os 100 do pedido e só.
+        $this->assertSame(['aberto' => 0.0, 'baixado' => 100.0], $this->saldoDoTitulo($p));
+        $this->assertEquals(0, $this->aBaixarNoMalote($p));
+    }
+
+    public function test_pedido_com_vale_ainda_pode_ser_cancelado(): void
+    {
+        $cancelado = PedidoSituacao::factory()->efeito(EfeitoPedido::CANCELADO)->create(['grupo_id' => $this->empresa->grupo_id]);
+        $this->vale('VG-CANCELA', 60);
+        $p = $this->pedido($this->dinheiro);
+        $this->concluir($p, ['condicaopagamento_id' => (string) $this->dinheiro->id, 'valor_recebido' => '40', 'vale_gas_codigo' => 'VG-CANCELA'])
+            ->assertCreated();
+
+        // Sem reabrir a parte do vale, o estorno do título recusaria ("parcela baixada").
+        app(PedidoService::class)->mudarSituacao($p->fresh(), $cancelado->id, null);
+
+        $this->assertSame(EfeitoPedido::CANCELADO, $this->efeito($p));
+        $this->assertNull($this->titulo($p));
+    }
+
     public function test_vale_nao_pago_e_recusado_na_conclusao(): void
     {
         $vale = $this->vale('VG-EMITIDO');
@@ -371,9 +443,10 @@ class PieEntregadorPagamentoNaEntregaTest extends TestCase
 
     public function test_classificacao_inicial_liga_a_porta_para_a_vista_e_formas_de_porta_e_desliga_o_app_para_a_prazo(): void
     {
-        $this->assertSame(['aceita_na_entrega' => true, 'disponivel_app' => true], CondicaoPagamento::classificacaoInicial('À vista', true));
-        $this->assertSame(['aceita_na_entrega' => true, 'disponivel_app' => false], CondicaoPagamento::classificacaoInicial('Cartão de crédito 3x', false));
-        $this->assertSame(['aceita_na_entrega' => false, 'disponivel_app' => false], CondicaoPagamento::classificacaoInicial('A prazo 30 dias', false));
-        $this->assertSame(['aceita_na_entrega' => false, 'disponivel_app' => false], CondicaoPagamento::classificacaoInicial('Fiado', false));
+        $this->assertSame(['pix_online' => false, 'aceita_na_entrega' => true, 'disponivel_app' => true], CondicaoPagamento::classificacaoInicial('À vista', true));
+        $this->assertSame(['pix_online' => false, 'aceita_na_entrega' => true, 'disponivel_app' => false], CondicaoPagamento::classificacaoInicial('Cartão de crédito 3x', false));
+        $this->assertSame(['pix_online' => false, 'aceita_na_entrega' => false, 'disponivel_app' => false], CondicaoPagamento::classificacaoInicial('A prazo 30 dias', false));
+        $this->assertSame(['pix_online' => false, 'aceita_na_entrega' => false, 'disponivel_app' => false], CondicaoPagamento::classificacaoInicial('Fiado', false));
+        $this->assertSame(['pix_online' => true, 'aceita_na_entrega' => true, 'disponivel_app' => true], CondicaoPagamento::classificacaoInicial('PIX', true));
     }
 }

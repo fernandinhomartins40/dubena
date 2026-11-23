@@ -3,6 +3,7 @@
 use App\Models\Financeiro\CondicaoPagamento;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -36,7 +37,12 @@ return new class extends Migration
 
         $marcadas = 0;
         foreach (DB::table('condicaopagamentos')->get(['id', 'descricao', 'a_vista']) as $c) {
-            $flags = CondicaoPagamento::classificacaoInicial((string) $c->descricao, (bool) $c->a_vista);
+            // Só as duas colunas desta migration: `pix_online` já existia e
+            // pode ter sido ajustado no painel — não se reclassifica aqui.
+            $flags = Arr::only(
+                CondicaoPagamento::classificacaoInicial((string) $c->descricao, (bool) $c->a_vista),
+                ['aceita_na_entrega', 'disponivel_app'],
+            );
             $marcadas += DB::table('condicaopagamentos')->where('id', $c->id)->update($flags);
         }
 

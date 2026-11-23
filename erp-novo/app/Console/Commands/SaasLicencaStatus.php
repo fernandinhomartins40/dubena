@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Console\Concerns\EnxergaAtravesDaRls;
+use App\Domain\Saas\SuperAdminService;
 use App\Models\Empresa;
 use App\Models\Saas\Assinatura;
 use App\Models\Saas\Plano;
@@ -123,12 +124,8 @@ class SaasLicencaStatus extends Command
      */
     private function relatarDivergencias(array $empresas): void
     {
-        $pendentes = Assinatura::withoutTenant()
-            ->whereNull('tenant_account_id')
-            ->whereIn('empresa_id', $empresas)
-            ->where('status', '!=', Assinatura::STATUS_CANCELADA)
-            ->orderBy('empresa_id')
-            ->get(['id', 'empresa_id', 'plano_id', 'status']);
+        // A mesma regra que o painel mostra em SuperAdmin > Empresas.
+        $pendentes = app(SuperAdminService::class)->assinaturasDivergentes($empresas);
 
         if ($pendentes->isEmpty()) {
             return;

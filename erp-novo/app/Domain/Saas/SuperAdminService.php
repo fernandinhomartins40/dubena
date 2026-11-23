@@ -42,6 +42,8 @@ class SuperAdminService
      */
     public function empresas(?string $busca = null): Collection
     {
+        $divergentes = $this->assinaturasDivergentes()->pluck('empresa_id')->flip();
+
         return Empresa::query()
             ->with(['grupo:id,descricao'])
             ->when($busca, fn ($q, $b) => $q->where(fn ($w) => $w
@@ -50,8 +52,14 @@ class SuperAdminService
                 ->orWhere('cnpj', 'ilike', '%'.$b.'%')))
             ->orderBy('razao_social')
             ->get()
-            ->map(function (Empresa $e) {
+            ->map(function (Empresa $e) use ($divergentes) {
                 $assinatura = $this->assinaturaCorrente($e->id);
+                // A tela oferece só o que a máquina de estados aceita (P2-A-05):
+                // a tabela de transições mora no enum, não duplicada no TS.
+                // Sem assinatura, o contrato novo nasce em teste ou ativo.
+                $destinos = $assinatura
+                    ? [$assinatura->situacao(), ...$assinatura->situacao()->destinos()]
+                    : [SituacaoAssinatura::TRIAL, SituacaoAssinatura::ATIVA];
 
                 return [
                     'id' => $e->id,
@@ -62,8 +70,32 @@ class SuperAdminService
                     'ativo' => (bool) $e->ativo,
                     'plano' => $assinatura?->plano?->slug,
                     'status_assinatura' => $assinatura?->status,
+                    'destinos_assinatura' => array_map(fn (SituacaoAssinatura $s) => $s->value, $destinos),
+                    'assinatura_divergente' => $divergentes->has($e->id),
                 ];
             });
+    }
+
+    /**
+     * Assinatura sem tenant de empresa que TEM tenant aprovado: é o que a
+     * migração `assinatura_do_tenant` (B1) deixou para decisão humana, porque
+     * as empresas do mesmo tenant tinham contratos diferentes. Segue valendo
+     * por empresa até alguém definir o plano da rede, que substitui as antigas.
+     *
+     * Uma só regra para o painel e para `saas:licenca:status`.
+     *
+     * @param  list<int>|null  $empresas  null = todas as empresas com tenant aprovado
+     * @return Collection<int, Assinatura>
+     */
+    public function assinaturasDivergentes(?array $empresas = null): Collection
+    {
+        return Assinatura::withoutTenant()
+            ->whereNull('tenant_account_id')
+            ->whereIn('empresa_id', $empresas ?? TenantCompany::query()
+                ->where('status', TenantCompany::STATUS_APPROVED)->select('empresa_id'))
+            ->where('status', '!=', Assinatura::STATUS_CANCELADA)
+            ->orderBy('empresa_id')
+            ->get(['id', 'empresa_id', 'plano_id', 'status']);
     }
 
     /** Suspende (desativa) uma empresa — bloqueia login/uso de todos os seus usuários. */

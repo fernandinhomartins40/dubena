@@ -6,10 +6,12 @@ use App\Domain\Saas\AuditoriaPlataforma;
 use App\Domain\Saas\CidadeService;
 use App\Domain\Saas\SuperAdminService;
 use App\Http\Controllers\Controller;
+use App\Models\Geografico\MunicipioIbge;
 use App\Models\Saas\CidadePlataforma;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Painel do SuperAdmin (P4): dashboard agregado, cidades da plataforma (catálogo
@@ -85,7 +87,7 @@ class PainelController extends Controller
     /** @return array<string,mixed> */
     private function validarCidade(Request $request): array
     {
-        return $request->validate([
+        $dados = $request->validate([
             'nome' => 'required|string|max:255',
             'uf' => 'required|string|size:2',
             'cod_ibge' => 'nullable|integer',
@@ -93,5 +95,44 @@ class PainelController extends Controller
             'centro_lng' => 'nullable|numeric|between:-180,180',
             'ativo' => 'nullable|boolean',
         ]);
+
+        return $this->conferirIbge($dados);
+    }
+
+    /**
+     * F3-08 — o código IBGE é conferido contra o catálogo autoritativo. Veio do
+     * CRUD da revenda (removido em 22/11): a plataforma, agora a única porta de
+     * escrita, não podia ficar sem a conferência que a outra porta tinha.
+     *
+     * O código errado não vai direto para a nota, mas é o que liga esta cidade
+     * ao município real — um vínculo errado propaga para tudo que consultar
+     * por ele. Sem código continua permitido: a garantia é sobre código ERRADO.
+     *
+     * @param  array<string,mixed>  $dados
+     * @return array<string,mixed>
+     */
+    private function conferirIbge(array $dados): array
+    {
+        $codigo = $dados['cod_ibge'] ?? null;
+        if ($codigo === null) {
+            return $dados;
+        }
+
+        $municipio = MunicipioIbge::query()->find((int) $codigo);
+        if ($municipio === null) {
+            throw ValidationException::withMessages([
+                'cod_ibge' => 'Codigo IBGE inexistente. Escolha o municipio no catalogo oficial.',
+            ]);
+        }
+
+        if (strtoupper((string) $dados['uf']) !== strtoupper($municipio->uf)) {
+            throw ValidationException::withMessages([
+                'uf' => 'A UF nao confere com o municipio IBGE informado ('.$municipio->nome.'/'.$municipio->uf.').',
+            ]);
+        }
+
+        $dados['uf'] = $municipio->uf;
+
+        return $dados;
     }
 }

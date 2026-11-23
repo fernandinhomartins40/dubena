@@ -92,6 +92,17 @@ Regras comuns a todos (repetidas no prompt de cada um):
 | C5 | **concluído** | `215d2a2c` |
 | C1, C2, C3 | **concluídos** (um commit: compartilham rotas/manifesto/config) | `ff45a04e` |
 | C4 | aguardando decisão (telefonia multi-revenda) | — |
+| D1, D2, D3, E1, E2 | **concluídos** (um commit: compartilham rotas, manifesto, `composer.json` e testes do entregador) | ver `git log` de 22/11 |
+
+Depois das ondas 4 e 5 (22/11): suíte 2236/0, Pg/RLS 51/51 num banco limpo, SPA 228/228, apps 49/49 e 52/52, 634 rotas e 0 chamadas sem rota. E2E: desktop 47/0/3, celular 41/0/7 (juntando reexecuções; ver `D3_MARCA_A11Y.md`).
+
+**Decisões novas que as ondas 4 e 5 levantaram:**
+- Pedido pago com Vale Gás e depois cancelado: o título reabre, mas o vale fica UTILIZADO. Devolver o vale? (E1)
+- Revenda cancelada perde a leitura dos módulos opcionais, inclusive notas/XML, que têm guarda legal de 5 anos. Abrir a leitura do último plano? (E2)
+- A ponte `legado/*` (APKs antigos) não passa pela porta de licença: o APK legado de revenda suspensa/cancelada ainda grava. (E2)
+- Operador novo da plataforma nasce com senha definida pelo dono; convite por link exige tabela nova. (D1)
+
+**Antes do push, acrescentar:** conferir em homologação quem perde o relatório de comissões (papéis com `relatorio.view` sem `colaborador.remuneracao.view`) e quem tinha `cidade.create/edit/delete`.
 
 Divisão da onda 3:
 - **C1:** pagamento na entrega e "Fechar o dia".
@@ -119,6 +130,25 @@ Depois da onda 3 (22/11): suíte 2200/0, Pg/RLS 47/47 num banco limpo, SPA 212/2
 - **Cadastro de cidades** pelo painel da revenda.
 - **Campo de cor da marca** por revenda.
 - **C4 (PABX).**
+
+### Onda 4 — lançada em 22/11 (pendências dos relatórios que não dependem de decisão)
+
+| Agente | Escopo | Dono de |
+|---|---|---|
+| **D1 — Operação da plataforma** | reemitir convite do dono (A1); tela de operadores da plataforma (criar suporte, trocar papel; C3); cancelar fatura e 2ª via (C3); `AssinaturaDialog` só oferece destinos permitidos (B1); assinaturas divergentes da migração visíveis no painel (B1); `conectar/diagnosticar/simular` sem `getMessage()` cru (A2); troca de senha pelo próprio usuário no painel (A1) | **único** que mexe em `routes/api.php` e roda `api:manifest`; `features/superadmin` |
+| **D2 — Dados e banco** | RLS de `condicaopagamento_parcelas` depois de confirmar o escritor (A2); ETL preenche `pix_online`, `aceita_na_entrega`, `disponivel_app` (C1); salário-base do cargo sob `colaborador.remuneracao` (C5); migration de permissões do C5 e `down()` das migrations da onda 3 exercitados no Postgres | migrations novas, `app/Etl/**`, `CadastroApoioRegistry` |
+| **D3 — Marca por revenda e acessibilidade** | campo de cor da marca no tenant, entregue à SPA e aplicado antes do `aplicarContrasteDaMarca()` (C5; regra do produto: aparência é configuração do tenant); fixture `acessibilidade` passa a reprovar em `critical`/`serious`; axe no tema escuro; alvo de toque ≥ 24 px; README do harness (A3) | `e2e/**`, `lib/marca`/tema, tela de configuração da empresa. Sem rota nova: usa endpoints existentes |
+
+### Onda 5 — decisões do dono de 22/11
+
+| Decisão | Escolha | Agente |
+|---|---|---|
+| Vale Gás × título | **baixa parcial** do título do pedido na parte coberta pelo vale, na conclusão | E1 (lançado em 22/11) |
+| Relatório de comissões | passa a exigir `colaborador.remuneracao.view`; some da central sem ela | E1 |
+| Assinatura cancelada | **só leitura** (consulta e exporta; nota já iniciada conclui) | E2 (depois do D1: porta de licença) |
+| Cadastro de cidades | **só a plataforma edita**; a revenda só escolhe as que atende | E2 (depois do D1: remove rotas) |
+
+Ainda sem decisão: renovação de contrato com `fim` passado; C4 (PABX).
 
 ### Onda 1 — lançada em 20/11
 

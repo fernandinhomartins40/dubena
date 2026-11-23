@@ -10,6 +10,7 @@ use App\Domain\Fiscal\SituacaoNota;
 use App\Domain\Logistica\Events\PedidoEntrouNaFila;
 use App\Domain\Logistica\Jobs\AtribuirPedidoJob;
 use App\Domain\Pedido\Events\PedidoStatusAtualizado;
+use App\Domain\Satelite\ValeGasService;
 use App\Domain\Venda\AlcadaDescontoService;
 use App\Models\AuditLog;
 use App\Models\Pedido\Pedido;
@@ -40,6 +41,7 @@ class PedidoService
         private FinanceiroService $financeiro,
         private AlcadaDescontoService $alcada,
         private PagamentoOnlineDoPedido $pagamentoOnline,
+        private ValeGasService $valeGas,
     ) {}
 
     /** @param array<string, mixed> $dados @param list<array<string,mixed>> $itens */
@@ -244,6 +246,8 @@ class PedidoService
         }
 
         if ($efeito->cancela() && $pedido->estoque_movimentado) {
+            // A parte quitada pelo vale na entrega não tem caixa a estornar.
+            $this->valeGas->aoCancelarPedido($pedido);
             $this->devolverEstoque($pedido, $userId);
             $this->financeiro->estornarDoPedido($pedido);
             $pedido->forceFill(['estoque_movimentado' => false, 'financeiro_id' => null])->save();

@@ -8,8 +8,11 @@ use App\Http\Controllers\Concerns\AutorizaPorPermissao;
 use App\Http\Controllers\Controller;
 use App\Models\Apoio\Banco;
 use App\Rules\ExisteNoTenant;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Cadastros de apoio (genérico, parametrizado por TIPO) — N1.
@@ -32,29 +35,31 @@ class CadastroApoioController extends Controller
 
         $rows = $this->service->listar($tipo, trim((string) $request->query('q', '')) ?: null);
 
-        return response()->json(['data' => $rows]);
+        return response()->json(['data' => $this->ocultarRestritos($request, $cfg, $rows)]);
     }
 
     public function store(Request $request, string $tipo): JsonResponse
     {
         $cfg = $this->registry->config($tipo);
         $this->autorizar($request, "{$cfg['modulo']}.create");
+        $this->autorizarRestritos($request, $cfg);
 
         $dados = $this->validar($request, $cfg['extras']);
         $registro = $this->service->criar($tipo, $dados);
 
-        return response()->json(['data' => $registro], 201);
+        return response()->json(['data' => $this->ocultarRestritos($request, $cfg, $registro)], 201);
     }
 
     public function update(Request $request, string $tipo, int $id): JsonResponse
     {
         $cfg = $this->registry->config($tipo);
         $this->autorizar($request, "{$cfg['modulo']}.edit");
+        $this->autorizarRestritos($request, $cfg);
 
         $dados = $this->validar($request, $cfg['extras']);
         $registro = $this->service->atualizar($tipo, $id, $dados);
 
-        return response()->json(['data' => $registro]);
+        return response()->json(['data' => $this->ocultarRestritos($request, $cfg, $registro)]);
     }
 
     public function destroy(Request $request, string $tipo, int $id): JsonResponse
@@ -65,6 +70,38 @@ class CadastroApoioController extends Controller
         $this->service->excluir($tipo, $id);
 
         return response()->json(['message' => 'Registro excluído.']);
+    }
+
+    /**
+     * Gravar um campo restrito exige o `.edit` do módulo dele. Recusa (403) em
+     * vez de descartar: campo engolido em silêncio parece salvo e não está.
+     *
+     * @param  array{restritos?: array<string, string>}  $cfg
+     */
+    private function autorizarRestritos(Request $request, array $cfg): void
+    {
+        foreach ($cfg['restritos'] ?? [] as $campo => $modulo) {
+            if ($request->has($campo)) {
+                $this->autorizar($request, "{$modulo}.edit");
+            }
+        }
+    }
+
+    /**
+     * Sem o `.view` do módulo do campo, ele sai da resposta.
+     *
+     * @param  array{restritos?: array<string, string>}  $cfg
+     * @param  Collection<int, Model>|Model  $dados
+     * @return Collection<int, Model>|Model
+     */
+    private function ocultarRestritos(Request $request, array $cfg, Collection|Model $dados): Collection|Model
+    {
+        $ocultos = array_keys(array_filter(
+            $cfg['restritos'] ?? [],
+            fn (string $modulo) => Gate::forUser($request->user())->denies("{$modulo}.view"),
+        ));
+
+        return $ocultos === [] ? $dados : $dados->makeHidden($ocultos);
     }
 
     /**

@@ -70,6 +70,9 @@ class RecursoPorRota
 
         // ── Sem 402 nem com a assinatura suspensa ──
         'admin/assinatura' => 'livre',
+        // A1: trocar a própria senha não é escrita de núcleo — a revenda
+        // suspensa ainda precisa tirar da conta quem a senha vazada deixou entrar.
+        'admin/seguranca/senha' => 'livre',
         'logout' => 'livre',
         'me' => 'livre',
         'app/v1/logout' => 'livre',
@@ -184,6 +187,22 @@ class RecursoPorRota
         'app/v1/entregador/fiscal/notas/{id}',
     ];
 
+    /**
+     * Métodos de escrita que só LEEM. Com o núcleo só leitura (suspensa ou
+     * cancelada), a revenda tem de continuar consultando e exportando o que é
+     * dela — e estas duas rotas são POST por desenho, não por gravarem dado de
+     * negócio: a exportação de clientes leva a lista de campos no corpo (grava
+     * só a trilha da extração), e ativar empresa é trocar a empresa que se está
+     * consultando. Rota nova assim entra aqui; GET que grava não existe no
+     * núcleo além dos `firstOrCreate` de configuração padrão (ver E2).
+     *
+     * @var list<string>
+     */
+    private const ESCRITA_QUE_SO_LE = [
+        'admin/clientes/exportacao',
+        'admin/empresas/{id}/ativar',
+    ];
+
     public function __construct(private LicencaService $licenca) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -207,8 +226,9 @@ class RecursoPorRota
             $this->licenca->exigir($chave);
         }
 
-        // Suspensa: o núcleo segue legível, nada se grava.
-        if (! $request->isMethodSafe() && $this->licenca->nucleoSomenteLeitura()) {
+        // Suspensa ou cancelada: o núcleo segue legível, nada se grava. Vale
+        // pelo MÉTODO, não rota a rota, para escrita nova nascer barrada.
+        if (! $request->isMethodSafe() && ! $this->soLe($caminho) && $this->licenca->nucleoSomenteLeitura()) {
             return response()->json($this->licenca->bloqueio($recursos[0] ?? null), 402);
         }
 
@@ -253,6 +273,19 @@ class RecursoPorRota
         foreach (self::FISCAL_EM_ANDAMENTO as $padrao) {
             if (self::casa($padrao, $resto)) {
                 return in_array('nfce', $this->licenca->estado()['plano_recursos'], true);
+            }
+        }
+
+        return false;
+    }
+
+    private function soLe(string $caminho): bool
+    {
+        $resto = self::semPrefixo($caminho);
+
+        foreach (self::ESCRITA_QUE_SO_LE as $padrao) {
+            if (self::casa($padrao, $resto)) {
+                return true;
             }
         }
 

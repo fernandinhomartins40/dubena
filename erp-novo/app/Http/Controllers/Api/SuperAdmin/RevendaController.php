@@ -18,4 +18,10 @@ class RevendaController extends Controller
     {
         return response()->json(['data' => $service->provisionar($request->validated())], 201);
     }
+
+    /** POST /superadmin/revendas/{id}/convite — convite novo do dono; o token volta SÓ aqui. */
+    public function convite(int $id, TenantProvisioningService $service): JsonResponse
+    {
+        return response()->json(['data' => $service->reemitirConvite($id)], 201);
+    }
 }

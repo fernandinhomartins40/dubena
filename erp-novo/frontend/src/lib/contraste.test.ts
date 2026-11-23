@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { aplicarContrasteDaMarca, contraste, luminancia, misturar, textoSobre, tomLegivel } from './contraste'
+import { aplicarContrasteDaMarca, aplicarCorDaMarca, contraste, luminancia, misturar, textoSobre, tomLegivel } from './contraste'
 
 // Vetores conhecidos, escritos como literais (WCAG 2.x).
 describe('contraste (WCAG)', () => {
@@ -74,6 +74,40 @@ describe('aplicarContrasteDaMarca', () => {
     raiz.style.setProperty('--primary', '270 68% 38%')
     aplicarContrasteDaMarca(raiz)
     expect(raiz.style.getPropertyValue('--primary-foreground')).toBe('0 0% 100%')
+  })
+
+  it('aplicarCorDaMarca grava a cor da revenda e recalcula o texto sobre ela', () => {
+    const raiz = document.documentElement
+    raiz.style.setProperty('--background', '80 14% 96%')
+    // Amarelo-claro: branco reprova, o texto tem de virar o tom escuro dele.
+    aplicarCorDaMarca('#FFD400', raiz)
+    expect(raiz.style.getPropertyValue('--primary')).toBe('50 100% 50%')
+    expect(raiz.style.getPropertyValue('--ring')).toBe('50 100% 50%')
+    const sobre = raiz.style.getPropertyValue('--primary-foreground')
+    expect(sobre).not.toBe('0 0% 100%')
+    expect(contraste(sobre, '#FFD400')).toBeGreaterThanOrEqual(4.5)
+    expect(contraste(raiz.style.getPropertyValue('--primary-texto'), misturar('#FFD400', '80 14% 96%', 0.15))).toBeGreaterThanOrEqual(4.5)
+
+    // Azul-escuro: branco passa.
+    aplicarCorDaMarca('#003366', raiz)
+    expect(raiz.style.getPropertyValue('--primary-foreground')).toBe('0 0% 100%')
+
+    // Sem cor (ou inválida): sai o inline e vale a cor padrão do CSS.
+    aplicarCorDaMarca('red', raiz)
+    expect(raiz.style.getPropertyValue('--primary')).toBe('')
+    aplicarCorDaMarca(null, raiz)
+    expect(raiz.style.getPropertyValue('--sidebar-accent')).toBe('')
+  })
+
+  it('no escuro, a marca como texto passa também dentro do cartão (mais claro que o fundo)', () => {
+    const raiz = document.documentElement
+    raiz.style.setProperty('--background', '0 0% 8%')
+    raiz.style.setProperty('--card', '0 0% 11%')
+    // Roxo: medido só contra o fundo, o badge no cartão dava 4,46:1 no axe.
+    aplicarCorDaMarca('#7c3aed', raiz)
+    const texto = raiz.style.getPropertyValue('--primary-texto')
+    expect(contraste(texto, misturar('#7c3aed', '0 0% 11%', 0.15))).toBeGreaterThanOrEqual(4.5)
+    expect(contraste(texto, misturar('#7c3aed', '0 0% 8%', 0.15))).toBeGreaterThanOrEqual(4.5)
   })
 
   it('sem tokens (sem folha de estilo) não faz nada', () => {

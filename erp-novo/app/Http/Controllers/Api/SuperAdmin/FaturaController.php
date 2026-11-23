@@ -35,6 +35,21 @@ class FaturaController extends Controller
         return response()->json(['data' => $this->faturamento->listar($d['competencia'] ?? null, $d['situacao'] ?? null)]);
     }
 
+    /** POST /superadmin/faturas/{id}/cancelar — só aberta; o motivo vai para a trilha. */
+    public function cancelar(Request $request, int $id): JsonResponse
+    {
+        $motivo = $request->validate(['motivo' => 'required|string|min:3|max:500'])['motivo'];
+        $fatura = $this->faturamento->cancelar($id, $motivo);
+
+        return response()->json(['data' => ['id' => $fatura->id, 'situacao' => $fatura->situacao]]);
+    }
+
+    /** POST /superadmin/faturas/{id}/segunda-via — reusa a cobrança válida ou emite outra. */
+    public function segundaVia(int $id): JsonResponse
+    {
+        return response()->json(['data' => $this->faturamento->segundaVia($id)]);
+    }
+
     /** POST /superadmin/faturas/retorno — o PSP avisa o pagamento. */
     public function retorno(Request $request): JsonResponse
     {

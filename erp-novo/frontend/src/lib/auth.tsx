@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import { apiPrefix, ensureCsrf, setToken, getToken, reautenticar, TOKEN_KEY } from './api'
+import { aplicarCorDaMarca } from './contraste'
 import { can as canFn, canField as canFieldFn, hasFeature as hasFeatureFn } from './rbac'
 
 export interface AuthUser {
@@ -15,6 +16,8 @@ export interface AuthUser {
   permissions: string[]
   /** Recursos CONTRATADOS pela empresa (F2-03). Ausente em backend antigo. */
   features?: string[]
+  /** Cor da marca da revenda (`#rrggbb`); nulo = a da plataforma. Só o /me traz. */
+  cor_marca?: string | null
 }
 
 interface AuthContextValue {
@@ -59,6 +62,7 @@ export function normalizarMe(data: any): AuthUser {
     // mostrava módulo que a API devolve 402. Licença desligada no servidor
     // (`licenca_ativa: false`) = sem restrição, como a API.
     features: u.licenca_ativa !== false && Array.isArray(u.features) ? u.features : undefined,
+    cor_marca: t.cor_marca ?? null,
   }
 }
 
@@ -161,8 +165,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.token) setToken(data.token, manterConectado)
       return normalizarMe(data)
     },
-    onSuccess: (data) => qc.setQueryData(['me'], data),
+    onSuccess: (data) => {
+      qc.setQueryData(['me'], data)
+      // A resposta do login não traz o tenant (empresa ativa, cor da marca):
+      // o /me completa logo em seguida, senão a cor só viria no próximo foco.
+      void qc.invalidateQueries({ queryKey: ['me'] })
+    },
   })
+
+  // A cor da revenda entra nos tokens e o contraste é recalculado sobre ela.
+  // Sem sessão (logout), volta à cor da plataforma: o login é neutro (P2-A-08).
+  const corMarca = user?.cor_marca ?? null
+  useEffect(() => { aplicarCorDaMarca(corMarca) }, [corMarca])
 
   const logoutMut = useMutation({
     mutationFn: async () => {

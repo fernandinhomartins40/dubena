@@ -97,6 +97,32 @@ class RhPermissoesSensiveisTest extends TestCase
         }
     }
 
+    /**
+     * D2 (rodada 4): o salário-base do cargo é remuneração. O Gerente mantém o
+     * cadastro de cargos, mas não vê nem grava o valor.
+     */
+    public function test_salario_base_do_cargo_exige_remuneracao(): void
+    {
+        $admin = $this->com('Administrador');
+        $gerente = $this->com('Gerente');
+
+        $id = $this->actingAs($admin, 'sanctum')->postJson('/api/admin/cadastros/cargos', ['descricao' => 'Motorista', 'salario_base' => 2500])
+            ->assertCreated()->assertJsonPath('data.salario_base', '2500.00')->json('data.id');
+
+        $lista = $this->actingAs($gerente, 'sanctum')->getJson('/api/admin/cadastros/cargos')->assertOk()->json('data');
+        $this->assertSame(['Motorista'], array_column($lista, 'descricao'));
+        $this->assertArrayNotHasKey('salario_base', $lista[0]);
+        $this->assertSame('2500.00', $this->actingAs($admin, 'sanctum')->getJson('/api/admin/cadastros/cargos')->json('data.0.salario_base'));
+
+        $this->actingAs($gerente, 'sanctum')->putJson("/api/admin/cadastros/cargos/{$id}", ['descricao' => 'Motorista', 'salario_base' => 9999])->assertForbidden();
+        $this->actingAs($gerente, 'sanctum')->postJson('/api/admin/cadastros/cargos', ['descricao' => 'Ajudante', 'salario_base' => 9999])->assertForbidden();
+        $this->assertSame(2500.0, (float) DB::table('cargos')->where('id', $id)->value('salario_base'));
+
+        // Sem o campo, o cadastro segue com ele (o recorte é só o valor).
+        $this->actingAs($gerente, 'sanctum')->putJson("/api/admin/cadastros/cargos/{$id}", ['descricao' => 'Motorista II'])
+            ->assertOk()->assertJsonMissingPath('data.salario_base');
+    }
+
     /** A revenda concede pelo painel: com a chave, o Gerente passa. */
     public function test_gerente_com_a_concessao_passa(): void
     {

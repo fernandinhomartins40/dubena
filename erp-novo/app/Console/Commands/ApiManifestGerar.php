@@ -119,6 +119,8 @@ class ApiManifestGerar extends Command
         'POST api/admin/seguranca/2fa/desabilitar',
         'POST api/admin/seguranca/2fa/setup',
         'POST api/admin/seguranca/sessoes/revogar-outras',
+        // A1: a própria senha, mesma justificativa do 2FA e das sessões.
+        'PUT api/admin/seguranca/senha',
     ];
 
     /**

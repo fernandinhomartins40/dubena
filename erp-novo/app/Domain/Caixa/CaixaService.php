@@ -204,6 +204,32 @@ class CaixaService
     }
 
     /**
+     * Quita `valor` de uma parcela SEM movimento de conta — para o que já foi
+     * pago por outro título (vale-gás resgatado na entrega, decisão do dono
+     * 22/11). O dinheiro do vale entrou quando o título DO VALE foi baixado;
+     * lançar de novo no caixa contaria a mesma receita duas vezes.
+     *
+     * Mesma divisão do recebimento parcial: a parte quitada fica baixada e o
+     * resto nasce como parcela aberta do mesmo título, que é o que o malote
+     * cobra. Valor acima da parcela é recusado (quem chama distribui).
+     */
+    public function quitarSemMovimento(int $parcelaId, int $empresaId, float $valor, string $origem): void
+    {
+        DB::transaction(function () use ($parcelaId, $empresaId, $valor, $origem) {
+            $parcela = FinanceiroParcela::withoutTenant()->lockForUpdate()->findOrFail($parcelaId);
+            if (! Financeiro::withoutTenant()->whereKey($parcela->financeiro_id)->where('empresa_id', $empresaId)->exists()) {
+                throw ValidationException::withMessages(['parcela' => 'Parcela não pertence à empresa ativa.']);
+            }
+            if ($parcela->baixado) {
+                throw ValidationException::withMessages(['parcela' => 'Parcela já baixada.']);
+            }
+
+            $quitado = $this->separarRecebimentoParcial($parcela, round((float) $parcela->valor, 2), round($valor, 2), 0, 0, 0);
+            $this->baixas->baixar($parcela->id, $empresaId, $quitado, $origem);
+        });
+    }
+
+    /**
      * Recebimento PARCIAL (PIE P2-D-16): o cliente pagou só parte. Mesmo modelo
      * do legado (`CaixaController::baixar` com `parcial`): a parcela se divide
      * em duas — a parte paga é baixada e o restante nasce como parcela nova do

@@ -6,6 +6,7 @@ import { Input } from './input'
 import { Textarea } from './textarea'
 import { Select, SelectTrigger, SelectValue } from './select'
 import { DataTable } from './data-table'
+import { Switch } from './switch'
 
 describe('Contratos de acessibilidade compartilhados', () => {
   it('associa rótulo, erro e obrigatoriedade ao input e preserva IDs explícitos', async () => {
@@ -27,6 +28,12 @@ describe('Contratos de acessibilidade compartilhados', () => {
     const select = screen.getByRole('combobox', { name: 'Situação' })
     expect(text).toHaveAccessibleDescription('Até 200 caracteres')
     expect(select.id).not.toBe(text.id)
+  })
+
+  it('o switch dentro de Field recebe o rótulo do campo como nome', () => {
+    render(<Field label="TLS" hint="Conexão cifrada"><Switch /></Field>)
+    const sw = screen.getByRole('switch', { name: 'TLS' })
+    expect(sw).toHaveAccessibleDescription('Conexão cifrada')
   })
 
   it('abre registro por teclado uma vez sem disparar ação secundária', async () => {

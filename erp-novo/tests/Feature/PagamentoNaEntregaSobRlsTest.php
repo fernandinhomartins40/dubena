@@ -52,7 +52,12 @@ class PagamentoNaEntregaSobRlsTest extends TestCase
         return $token !== null ? $this->withToken($token) : $this;
     }
 
-    public function test_entregador_conclui_com_a_forma_da_porta_e_fecha_o_dia(): void
+    /**
+     * Revenda nova + entregador + pedido de R$ 120 combinado à vista.
+     *
+     * @return array<string,mixed>
+     */
+    private function cenario(): array
     {
         $owner = DB::connection('pgsql_owner');
         $marca = substr(str_replace('-', '', fake()->uuid()), 0, 12);
@@ -134,17 +139,29 @@ class PagamentoNaEntregaSobRlsTest extends TestCase
             'itens' => [['produto_id' => $p13, 'quantidade' => 1, 'preco_unitario' => 120]],
         ])->assertCreated()->json('data.id');
 
-        // ── A lista da porta só traz o que a revenda aceita na entrega.
-        $formas = collect($this->como($tokenEntregador)->getJson('/api/app/v1/entregador/condicoes-pagamento')
-            ->assertOk()->json('data'))->pluck('id')->all();
-        $this->assertSame([$aVista], $formas, 'a condição de grupo é legível pelo token do app, e só a da porta');
+        return compact('owner', 'marca', 'agora', 'grupo', 'empresa', 'tenant', 'aVista', 'aPrazo', 'tokenDono', 'tokenEntregador', 'pedido');
+    }
 
-        $concluir = fn (array $pagamento) => $this->como($tokenEntregador)
+    private function concluir(string $token, int $pedido, array $pagamento)
+    {
+        return $this->como($token)
             ->withHeaders(['Accept' => 'application/json', 'Idempotency-Key' => fake()->uuid()])
             ->post("/api/app/v1/entregador/pedidos/{$pedido}/concluir", $pagamento + [
                 'recebido_por' => 'Cliente', 'latitude' => '-25.39', 'longitude' => '-51.46',
                 'assinatura' => UploadedFile::fake()->image('assinatura.png'),
             ]);
+    }
+
+    public function test_entregador_conclui_com_a_forma_da_porta_e_fecha_o_dia(): void
+    {
+        ['aVista' => $aVista, 'aPrazo' => $aPrazo, 'tokenDono' => $tokenDono, 'tokenEntregador' => $tokenEntregador, 'pedido' => $pedido] = $this->cenario();
+
+        // ── A lista da porta só traz o que a revenda aceita na entrega.
+        $formas = collect($this->como($tokenEntregador)->getJson('/api/app/v1/entregador/condicoes-pagamento')
+            ->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertSame([$aVista], $formas, 'a condição de grupo é legível pelo token do app, e só a da porta');
+
+        $concluir = fn (array $pagamento) => $this->concluir($tokenEntregador, $pedido, $pagamento);
 
         $concluir(['condicaopagamento_id' => (string) $aPrazo, 'valor_recebido' => '0'])->assertStatus(422);
         $concluir(['condicaopagamento_id' => (string) $aVista, 'valor_recebido' => '150', 'troco' => '30'])->assertCreated();
@@ -156,5 +173,33 @@ class PagamentoNaEntregaSobRlsTest extends TestCase
         $this->assertSame($aVista, collect($dia['por_forma'])->sole()['condicao_id']);
 
         $this->assertTrue($this->como($tokenDono)->getJson("/api/admin/pedidos/{$pedido}")->assertOk()->json('data.estoque_movimentado'));
+    }
+
+    /**
+     * E1 (decisão do dono 22/11) sob RLS: o resgate do vale baixa o título do
+     * pedido na parte coberta — a parcela nova da divisão é aceita pela policy
+     * (`financeiroparcelas` tem chave SaaS) e o malote, lido pelo painel,
+     * cobra só o que ficou em mãos.
+     */
+    public function test_vale_baixa_o_titulo_na_parte_coberta_e_o_malote_cobra_o_resto(): void
+    {
+        $c = $this->cenario();
+        $c['owner']->table('vale_gas')->insert([
+            'empresa_id' => $c['empresa'], 'grupo_id' => $c['grupo'], 'tenant_account_id' => $c['tenant'],
+            'codigo' => "VG-{$c['marca']}", 'valor' => 50, 'validade' => now()->addMonth()->toDateString(),
+            'situacao' => 'PAGO', 'created_at' => $c['agora'], 'updated_at' => $c['agora'],
+        ]);
+
+        $this->concluir($c['tokenEntregador'], $c['pedido'], [
+            'condicaopagamento_id' => (string) $c['aVista'], 'valor_recebido' => '70', 'troco' => '0', 'vale_gas_codigo' => "VG-{$c['marca']}",
+        ])->assertCreated();
+
+        $hoje = today()->toDateString();
+        $linha = collect($this->como($c['tokenDono'])->getJson("/api/admin/malotes/conferencia?inicio={$hoje}&fim={$hoje}")
+            ->assertOk()->json('data.pedidos'))->firstWhere('pedido_id', $c['pedido']);
+        $this->assertEquals(70, $linha['valor_a_baixar'], 'malote cobra o devido em mãos, não o valor cheio');
+        $this->assertEquals(120, $linha['valor']);
+        $this->assertEquals(70, $this->como($c['tokenEntregador'])->getJson('/api/app/v1/entregador/fechamento')
+            ->assertOk()->json('data.total_em_maos'));
     }
 }

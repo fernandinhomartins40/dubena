@@ -24,6 +24,7 @@ class ConfigGlobal extends Model
         'email_usuario', 'email_senha', 'email_tls',
         'sat_cnpj_prod', 'sat_cnpj_homolog', 'sat_signac_prod', 'sat_signac_homolog',
         'google_maps_key', 'link_monitoramento',
+        'cor_marca',
     ];
 
     // `google_maps_key` entrou aqui depois: ela e credencial COBRADA, e estava

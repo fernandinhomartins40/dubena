@@ -58,6 +58,16 @@ export function useRevogarSessao() {
   })
 }
 
+/** A1 — troca da própria senha; o backend derruba as outras sessões. */
+export function useTrocarSenha() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { senha_atual: string; password: string; password_confirmation: string }) =>
+      (await api.put('/seguranca/senha', body)).data as { message: string },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sessoes'] }),
+  })
+}
+
 export function useRevogarOutras() {
   const qc = useQueryClient()
   return useMutation({

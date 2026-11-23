@@ -559,8 +559,8 @@ funciona; localmente rode o `php artisan test --filter='...'` direto.
 
 | | |
 |---|---|
-| Testes (backend) | **2200 testes, 0 falhas**, 47 pulados (os de PostgreSQL/RLS) — sqlite, 2026-11-22. Portão Postgres (filtro do `composer test:pgsql-rls`): 47/47, 0 pulados, banco limpo |
-| Testes (SPA / apps) | SPA **212**, app do entregador **49**, app do consumidor **52** (vitest) — 2026-11-22. E2E Playwright: desktop 34 passed / 2 skipped; celular (Pixel 7) 29 / 7 |
+| Testes (backend) | **2236 testes, 0 falhas**, 51 pulados (os de PostgreSQL/RLS) — sqlite, 2026-11-22. Portão Postgres (filtro do `composer test:pgsql-rls`): 51/51, 0 pulados, banco limpo |
+| Testes (SPA / apps) | SPA **228**, app do entregador **49**, app do consumidor **52** (vitest) — 2026-11-22. E2E Playwright: desktop 47 passed / 3 skipped; celular (Pixel 7) 41 / 7 — a fixture de acessibilidade agora reprova `critical`/`serious` nos temas claro e escuro |
 | Auditoria PIE | `docs/pie/` — veredito, achados consolidados e pendências (Rodada 3, 2026-11-17) |
 | Invariantes do ETL | **71 OK / 0 falhas** (medido no banco de agosto, que não existe mais) |
 | Endpoints | 609 |

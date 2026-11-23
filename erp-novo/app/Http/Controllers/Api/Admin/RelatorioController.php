@@ -145,6 +145,7 @@ class RelatorioController extends Controller
     public function comissoes(Request $request): Response
     {
         $this->autorizar($request, 'relatorio.view');
+        $this->autorizar($request, self::PERMISSAO_EXTRA['comissoes']);
         $d = $this->periodo($request);
         $linhas = $this->service->comissoes($this->empresaId(), $d['inicio'], $d['fim']);
 
@@ -225,6 +226,18 @@ class RelatorioController extends Controller
     ];
 
     /**
+     * Relatório cujo dado é mais sensível que `relatorio.view`. Comissões é a
+     * remuneração consolidada de todo o quadro (decisão do dono 22/11): exige
+     * a mesma chave que a aba de comissões do colaborador, senão o Gerente lia
+     * aqui o que o RH nega. Vale para JSON, CSV, PDF e catálogo.
+     *
+     * @var array<string, string>
+     */
+    private const PERMISSAO_EXTRA = [
+        'comissoes' => 'colaborador.remuneracao.view',
+    ];
+
+    /**
      * GET /relatorios/{slug} — central única. ?inicio&fim (período), ?mes, ?formato=csv|pdf.
      */
     public function mostrar(Request $request, string $slug): Response
@@ -233,6 +246,9 @@ class RelatorioController extends Controller
 
         $cfg = self::RELATORIOS[$slug] ?? null;
         abort_if($cfg === null, 404, 'Relatório desconhecido.');
+        if (isset(self::PERMISSAO_EXTRA[$slug])) {
+            $this->autorizar($request, self::PERMISSAO_EXTRA[$slug]);
+        }
         [$metodo, $precisaPeriodo, $precisaMes, $titulo] = $cfg;
         $extras = $cfg[4] ?? [];
 
@@ -265,7 +281,10 @@ class RelatorioController extends Controller
     {
         $this->autorizar($request, 'relatorio.view');
 
-        $itens = collect(self::RELATORIOS)->map(fn ($c, $slug) => [
+        $itens = collect(self::RELATORIOS)
+            ->reject(fn ($c, $slug) => isset(self::PERMISSAO_EXTRA[$slug])
+                && Gate::forUser($request->user())->denies(self::PERMISSAO_EXTRA[$slug]))
+            ->map(fn ($c, $slug) => [
             'slug' => $slug, 'titulo' => $c[3], 'periodo' => $c[1], 'mes' => $c[2],
             // A SPA precisa saber quais filtros extras desenhar.
             'extras' => array_keys($c[4] ?? []),

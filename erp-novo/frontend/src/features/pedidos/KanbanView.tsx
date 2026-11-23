@@ -182,7 +182,7 @@ export function KanbanView({ onOpen }: { onOpen: (id: number) => void }) {
                   onClick={() => onOpen(p.id)}
                 >
                   <CardContent className="p-3">
-                    <div className="flex items-center justify-between"><button type="button" className="font-semibold text-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring rounded" aria-label={`Abrir pedido #${p.id}`} onClick={(e) => { e.stopPropagation(); onOpen(p.id) }}>#{p.id}</button><span className="tabular-nums text-sm font-medium">{brl(p.valorvenda)}</span></div>
+                    <div className="flex items-center justify-between"><button type="button" className="max-md:min-h-6 font-semibold text-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring rounded" aria-label={`Abrir pedido #${p.id}`} onClick={(e) => { e.stopPropagation(); onOpen(p.id) }}>#{p.id}</button><span className="tabular-nums text-sm font-medium">{brl(p.valorvenda)}</span></div>
                     <div className="text-xs text-muted-foreground truncate mt-1.5">{p.cliente || '—'}</div>
                     <div className="text-xs text-muted-foreground mt-0.5">{fmtData(p.datahora)}</div>
                     {podeMover && <div className="mt-3" onClick={(e) => e.stopPropagation()}>

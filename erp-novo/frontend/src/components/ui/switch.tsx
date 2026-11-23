@@ -1,11 +1,16 @@
 import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from 'react'
 import * as SwitchPrimitive from '@radix-ui/react-switch'
 import { cn } from '@/lib/cn'
+import { useFieldControl } from './field-context'
 
 export const Switch = forwardRef<
   ElementRef<typeof SwitchPrimitive.Root>,
   ComponentPropsWithoutRef<typeof SwitchPrimitive.Root>
 >(function Switch({ className, ...props }, ref) {
+  // Dentro de um <Field>, o rótulo do campo vira o nome do switch, como no
+  // Input. Sem isto o axe acusava `button-name` (crítica) no "TLS" das
+  // Configurações (D3, rodada 4). `aria-required` fica de fora: é decisão do chamador.
+  const { 'aria-required': _req, ...acessivel } = useFieldControl(props)
   return (
     <SwitchPrimitive.Root
       ref={ref}
@@ -16,6 +21,7 @@ export const Switch = forwardRef<
         className,
       )}
       {...props}
+      {...acessivel}
     >
       <SwitchPrimitive.Thumb className="pointer-events-none block size-5 rounded-full bg-card shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0" />
     </SwitchPrimitive.Root>

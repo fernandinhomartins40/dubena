@@ -97,11 +97,34 @@ export function aplicarContrasteDaMarca(raiz: HTMLElement = document.documentEle
   const css = getComputedStyle(raiz)
   const marca = css.getPropertyValue('--primary').trim()
   const fundo = css.getPropertyValue('--background').trim()
+  const cartao = css.getPropertyValue('--card').trim() || fundo
   if (!marca || !fundo) return
   try {
     raiz.style.setProperty('--primary-foreground', textoSobre(marca))
     // Contra o pior caso das superfícies: a faixa `bg-primary/15` do badge e
-    // do cartão de atenção, que é mais escura (no claro) que o fundo puro.
-    raiz.style.setProperty('--primary-texto', tomLegivel(marca, misturar(marca, fundo, 0.15)))
+    // do cartão de atenção, sobre o fundo E sobre o cartão. No escuro o cartão
+    // é mais claro que o fundo, e medir só o fundo deixava o badge de uma marca
+    // roxa em 4,46:1 dentro de um cartão (axe, D3). O segundo passo parte do
+    // primeiro e anda no mesmo sentido, então passa nas duas superfícies.
+    const t = tomLegivel(marca, misturar(marca, fundo, 0.15))
+    raiz.style.setProperty('--primary-texto', tomLegivel(t, misturar(marca, cartao, 0.15)))
   } catch { /* token em formato inesperado: ficam os valores do CSS */ }
+}
+
+/** Tokens que vestem a cor da marca (o `--ring` e o item ativo do menu também). */
+const TOKENS_DA_MARCA = ['--primary', '--ring', '--sidebar-accent']
+
+/**
+ * Cor da marca da revenda (`tenant.cor_marca` do /me; C5 pendência 3). Grava a
+ * cor nos tokens ANTES de recalcular o contraste, que lê o `--primary` em vigor.
+ * Nulo ou fora de `#rrggbb` = volta à cor padrão da plataforma (a do CSS).
+ * Inline na raiz vale para os dois temas: a revenda tem uma cor só.
+ */
+export function aplicarCorDaMarca(cor: string | null | undefined, raiz: HTMLElement = document.documentElement): void {
+  const valida = cor && /^#[0-9a-f]{6}$/i.test(cor) ? triplo(rgbParaHsl(ler(cor))) : null
+  for (const t of TOKENS_DA_MARCA) {
+    if (valida) raiz.style.setProperty(t, valida)
+    else raiz.style.removeProperty(t)
+  }
+  aplicarContrasteDaMarca(raiz)
 }

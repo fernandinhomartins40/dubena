@@ -95,6 +95,37 @@ class SegurancaController extends Controller
         return response()->json(['message' => '2FA desabilitado.']);
     }
 
+    /**
+     * PUT /admin/seguranca/senha — o próprio usuário troca a senha (A1).
+     *
+     * Exige a atual: um token roubado não vira a conta. Aplica a política mais
+     * rígida das empresas que ele alcança (F2-07). Derruba as OUTRAS sessões —
+     * quem troca a senha porque desconfia de vazamento espera que o invasor
+     * saia — e mantém a atual, para não deslogar quem acabou de trocar.
+     * O app (consumidor/entregador) não chega aqui: o grupo tem `painel`.
+     */
+    public function trocarSenha(Request $request): JsonResponse
+    {
+        $d = $request->validate([
+            'senha_atual' => 'required|string',
+            'password' => ['required', 'confirmed', 'different:senha_atual', $this->politica->regra()],
+        ]);
+        $user = $request->user();
+
+        if (! Hash::check($d['senha_atual'], $user->password)) {
+            return response()->json(['message' => 'Senha atual incorreta.', 'errors' => ['senha_atual' => ['Senha atual incorreta.']]], 422);
+        }
+
+        $user->forceFill(['password' => Hash::make($d['password'])])->save();
+
+        $atual = $user->currentAccessToken();
+        $atualId = $atual && isset($atual->id) ? $atual->id : 0;
+        $user->tokens()->where('id', '!=', $atualId)->delete();
+        $this->auditoria->registrar('senha.trocada', "user:{$user->id}");
+
+        return response()->json(['message' => 'Senha alterada. As outras sessões foram encerradas.']);
+    }
+
     /** Lista as sessões/tokens ativos do usuário (Sanctum). */
     public function sessoes(Request $request): JsonResponse
     {

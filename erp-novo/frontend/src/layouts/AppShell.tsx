@@ -18,6 +18,7 @@ import { SessaoExpiradaDialog } from '@/lib/SessaoExpirada'
 import { cn } from '@/lib/cn'
 import { EmpresaSwitcher } from './EmpresaSwitcher'
 import { BotaoNovo } from './BotaoNovo'
+import { AvisoSomenteLeitura } from '@/features/assinatura/AvisoSomenteLeitura'
 import { useNomeDoTenant, useTituloDoTenant } from '@/lib/titulo'
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
@@ -352,7 +353,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main id="conteudo-principal" tabIndex={-1} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8"><RouteTrail items={visiveis} semGrupo={[SECAO_FIXA]} /><div key={`${user?.id}:${user?.empresa_id}:${scopeRevision}`}>{children}</div></main>
+        <main id="conteudo-principal" tabIndex={-1} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8"><RouteTrail items={visiveis} semGrupo={[SECAO_FIXA]} /><AvisoSomenteLeitura /><div key={`${user?.id}:${user?.empresa_id}:${scopeRevision}`}>{children}</div></main>
       </div>
     </div>
   )

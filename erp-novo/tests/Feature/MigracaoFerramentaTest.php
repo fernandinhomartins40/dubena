@@ -259,7 +259,7 @@ class MigracaoFerramentaTest extends TestCase
         $this->withToken($token)
             ->postJson("/api/superadmin/migracoes/{$id}/conectar")
             ->assertStatus(422)
-            ->assertJsonStructure(['message', 'erro']);
+            ->assertJsonStructure(['message'])->assertJsonMissingPath('erro');
     }
 
     public function test_descartes_ficam_registrados_e_exportaveis_em_csv(): void

@@ -167,6 +167,44 @@ final class TenantProvisioningService
         ];
     }
 
+    /**
+     * Convite novo para o DONO (OWNER) da revenda — o link se perdeu ou venceu,
+     * e numa revenda nova não existe outro operador que possa resetar a senha.
+     *
+     * Só o OWNER: um convite é um reset de senha, e emiti-lo para qualquer
+     * usuário da revenda daria ao operador da plataforma a conta de quem ele
+     * escolhesse. O broker apaga o token anterior, então o link antigo morre.
+     *
+     * @return array<string, mixed>
+     */
+    public function reemitirConvite(int $empresaId): array
+    {
+        return ConexaoDeOwner::executar(function () use ($empresaId) {
+            $tenantId = TenantCompany::query()->where('empresa_id', $empresaId)
+                ->where('status', TenantCompany::STATUS_APPROVED)->value('tenant_account_id');
+            $userId = $tenantId === null ? null : TenantMembership::query()
+                ->where('tenant_account_id', $tenantId)
+                ->where('membership_role', 'OWNER')
+                ->where('status', TenantMembership::STATUS_ACTIVE)
+                ->orderBy('id')->value('user_id');
+            $dono = $userId === null ? null : User::query()->find($userId);
+            abort_if($dono === null, 404, 'Revenda sem dono ativo no tenant.');
+
+            $token = Password::broker('convites')->createToken($dono);
+
+            // O token NUNCA entra na trilha: ela é lida por outros operadores.
+            $this->auditoria->registrar('revenda.convite_reemitido', $empresaId, 'users', $dono->id, null, ['email' => $dono->email]);
+
+            return [
+                'dono' => ['id' => $dono->id, 'nome' => $dono->name, 'email' => $dono->email],
+                'convite' => [
+                    'token' => $token,
+                    'expira_em' => now()->addMinutes((int) config('auth.passwords.convites.expire'))->toIso8601String(),
+                ],
+            ];
+        });
+    }
+
     private function plano(?int $planoId): Plano
     {
         $plano = $planoId !== null

@@ -87,7 +87,8 @@ export function DataTable<T>({
                       <td key={c.key} className={cn('px-4 py-3', alignClass[c.align ?? 'left'], c.className)}>
                         {c.cell(row)}
                         {index === 0 && onRowClick && (
-                          <button type="button" className="mt-1 block rounded text-xs font-medium text-accent-foreground underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          // max-md:min-h-6: no celular o alvo de toque tem 24 px (era 16); no desktop a linha não cresce.
+                          <button type="button" className="mt-1 block rounded text-xs max-md:min-h-6 font-medium text-accent-foreground underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             aria-label={`Abrir registro ${rowKey(row)}`}
                             onClick={(event) => { event.stopPropagation(); onRowClick(row) }}>
                             Abrir

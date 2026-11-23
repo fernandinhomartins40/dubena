@@ -59,13 +59,15 @@ enum SituacaoAssinatura: string
      * exporta o que é dela — tirar a leitura seria reter o dado do cliente por
      * pendência comercial.
      *
-     * Cancelada NÃO entra: contrato encerrado é "sem contrato", e para quem não
-     * tem contrato a regra vigente (F2-04) é negar os módulos opcionais e deixar
-     * o núcleo — travá-lo é decisão comercial do dono, não deste ciclo.
+     * Cancelada também (decisão do dono, 22/11): o contrato acabou, mas o dado
+     * é da revenda — ela consulta e exporta, só não opera. Antes (B1) cancelada
+     * valia "sem contrato" e só perdia os módulos opcionais, o que deixava uma
+     * revenda que encerrou o contrato operando o núcleo de graça para sempre.
+     * "Sem assinatura nenhuma" (quem opera antes da conversão) segue fora daqui.
      */
     public function nucleoSomenteLeitura(): bool
     {
-        return $this === self::SUSPENSA;
+        return $this === self::SUSPENSA || $this === self::CANCELADA;
     }
 
     public function rotulo(): string

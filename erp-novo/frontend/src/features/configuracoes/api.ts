@@ -22,6 +22,8 @@ export interface ConfigGlobal {
   sat_signac_homolog_definido: boolean
   google_maps_key: string | null
   link_monitoramento: string | null
+  /** `#rrggbb`; nulo = a cor da plataforma. */
+  cor_marca: string | null
 }
 
 export function useConfigGlobal() {
@@ -36,6 +38,7 @@ export function useSalvarConfigGlobal() {
   return useMutation({
     mutationFn: async (data: Partial<Record<string, unknown>>) =>
       (await api.put('/config-global', data)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['config-global'] }),
+    // O /me carrega a cor da marca: sem invalidá-lo, a cor nova só apareceria no próximo foco.
+    onSuccess: () => Promise.all(['config-global', 'me'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
   })
 }

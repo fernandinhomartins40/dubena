@@ -54,7 +54,14 @@ class ConfigGlobalController extends Controller
             'sat_signac_homolog' => 'nullable|string|max:255',
             'google_maps_key' => 'nullable|string|max:120',
             'link_monitoramento' => 'nullable|string|max:255',
+            // Só `#rrggbb`: a SPA converte para o triplo HSL do token, e o
+            // cálculo de contraste não aceita nome de cor nem `#rgb`.
+            'cor_marca' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
+
+        if (array_key_exists('cor_marca', $d) && $d['cor_marca'] !== null) {
+            $d['cor_marca'] = strtolower($d['cor_marca']);
+        }
 
         $config = ConfigGlobal::query()->firstOrCreate(['grupo_id' => $grupoId]);
 
@@ -93,6 +100,7 @@ class ConfigGlobalController extends Controller
             'sat_signac_homolog_definido' => filled($c->sat_signac_homolog),
             'google_maps_key' => $c->google_maps_key,
             'link_monitoramento' => $c->link_monitoramento,
+            'cor_marca' => $c->cor_marca,
         ];
     }
 }

@@ -23,20 +23,29 @@ class CondicaoPagamento extends CadastroApoio
     ];
 
     /**
-     * Classificação INICIAL de `aceita_na_entrega`/`disponivel_app` (decisão do
+     * Classificação INICIAL de `pix_online`/`aceita_na_entrega`/`disponivel_app` (decisão do
      * dono, 21/11), usada pela migration e pelo ETL — os dois têm de concordar.
      * Depois dela quem manda é o cadastro no painel.
      *
      * Na porta: à vista, ou forma que se paga na hora (dinheiro, PIX, cartão).
      * No app do consumidor: só à vista — a prazo é crédito que exige aprovação.
      *
-     * @return array{aceita_na_entrega: bool, disponivel_app: bool}
+     * PIX online: nome com "pix" — o mesmo critério da migration de 29/10. Está
+     * aqui porque o ETL roda depois dela, com a tabela vazia, e sem isto toda
+     * condição PIX migrada entrava desligada (o app não gerava a cobrança).
+     *
+     * @return array{pix_online: bool, aceita_na_entrega: bool, disponivel_app: bool}
      */
     public static function classificacaoInicial(string $descricao, bool $aVista): array
     {
-        $formaDePorta = preg_match('/dinheiro|pix|cart[aã]o|d[eé]bito|cr[eé]dito/u', mb_strtolower($descricao)) === 1;
+        $nome = mb_strtolower($descricao);
+        $formaDePorta = preg_match('/dinheiro|pix|cart[aã]o|d[eé]bito|cr[eé]dito/u', $nome) === 1;
 
-        return ['aceita_na_entrega' => $aVista || $formaDePorta, 'disponivel_app' => $aVista];
+        return [
+            'pix_online' => str_contains($nome, 'pix'),
+            'aceita_na_entrega' => $aVista || $formaDePorta,
+            'disponivel_app' => $aVista,
+        ];
     }
 
     /**

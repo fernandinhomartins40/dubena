@@ -16,7 +16,13 @@ export async function entrarDevagar(page: Page, perfil: Perfil): Promise<number>
   await page.getByLabel('E-mail / usuário').fill(email)
   await page.getByLabel('Senha', { exact: true }).fill(senha)
   await page.getByRole('button', { name: /entrar/i }).click()
-  await expect(page).not.toHaveURL(/login/, { timeout: 90_000 })
+  // O login é limitado a 10/min por IP (AppServiceProvider), e as jornadas de
+  // acessos logo antes entram várias vezes: o 429 ("Muitas tentativas…") é o
+  // limitador funcionando, não defeito. Espera o prazo e tenta de novo.
+  await expect(async () => {
+    if (await page.getByText(/Muitas tentativas/).isVisible()) await page.getByRole('button', { name: /entrar/i }).click()
+    await expect(page).not.toHaveURL(/login/, { timeout: 5_000 })
+  }).toPass({ timeout: 90_000, intervals: [2_000, 5_000] })
   return Date.now() - t0
 }
 

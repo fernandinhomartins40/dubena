@@ -27,6 +27,7 @@ export function ConfigGlobalTab() {
       email_senha: '', email_tls: data.email_tls,
       sat_cnpj_prod: data.sat_cnpj_prod ?? '', sat_cnpj_homolog: data.sat_cnpj_homolog ?? '',
       google_maps_key: data.google_maps_key ?? '', link_monitoramento: data.link_monitoramento ?? '',
+      cor_marca: data.cor_marca ?? '',
     })
   }, [data])
 
@@ -82,6 +83,20 @@ export function ConfigGlobalTab() {
           <Field label="SAT CNPJ homologação"><Input value={String(form.sat_cnpj_homolog ?? '')} onChange={set('sat_cnpj_homolog')} /></Field>
           <Field label="Google Maps API key"><Input value={String(form.google_maps_key ?? '')} onChange={set('google_maps_key')} /></Field>
           <Field label="Link de monitoramento"><Input value={String(form.link_monitoramento ?? '')} onChange={set('link_monitoramento')} /></Field>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Marca da revenda</CardTitle></CardHeader>
+        <CardContent className="flex flex-wrap items-end gap-3">
+          {/* O texto sobre a cor é calculado na tela (contraste AA), então
+              qualquer cor serve; vale para todas as empresas do grupo. */}
+          <Field label="Cor da marca" hint={form.cor_marca ? String(form.cor_marca) : 'Padrão da plataforma'}>
+            <Input type="color" className="h-10 w-20 p-1" value={String(form.cor_marca || '#ff6200')} onChange={set('cor_marca')} />
+          </Field>
+          <Button variant="outline" type="button" disabled={!form.cor_marca} onClick={() => setForm((f) => ({ ...f, cor_marca: '' }))}>
+            Usar a cor padrão
+          </Button>
         </CardContent>
       </Card>
 

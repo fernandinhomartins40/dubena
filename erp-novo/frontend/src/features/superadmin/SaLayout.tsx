@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Building2, Package, MapPin, ScrollText, LogOut, ShieldCheck,
-  Menu as MenuIcon, ChevronLeft, ChevronDown, Moon, Sun, DatabaseZap, Receipt,
+  Menu as MenuIcon, ChevronLeft, ChevronDown, Moon, Sun, DatabaseZap, Receipt, UserCog,
 } from 'lucide-react'
 import {
   Button, Tooltip,
@@ -41,6 +41,7 @@ const NAV: NavItem[] = [
   { label: 'Faturas', to: '/superadmin/faturas', icon: <Receipt size={18} />, group: 'Gestão', soDono: true },
   { label: 'Cidades', to: '/superadmin/cidades', icon: <MapPin size={18} />, group: 'Gestão', soDono: true },
   { label: 'Migração', to: '/superadmin/migracoes', icon: <DatabaseZap size={18} />, group: 'Gestão', soDono: true },
+  { label: 'Operadores', to: '/superadmin/operadores', icon: <UserCog size={18} />, group: 'Segurança', soDono: true },
   { label: 'Auditoria', to: '/superadmin/auditoria', icon: <ScrollText size={18} />, group: 'Segurança' },
 ]
 

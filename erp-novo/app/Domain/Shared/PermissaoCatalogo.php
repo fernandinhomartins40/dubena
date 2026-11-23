@@ -62,8 +62,9 @@ final class PermissaoCatalogo
         'gasdopovo' => ['view', 'create', 'edit'],
         'empresa' => ['view', 'create', 'edit', 'delete'],
         'grupo' => ['view', 'create', 'edit', 'delete'],
-        // Cidades da plataforma (P3) — catálogo + vínculo empresa↔cidade.
-        'cidade' => ['view', 'create', 'edit', 'delete'],
+        // Cidades da plataforma (P3) — a revenda só LÊ o catálogo global; quem
+        // edita é a plataforma (22/11). O vínculo empresa↔cidade é `empresa.edit`.
+        'cidade' => ['view'],
         'relatorio' => ['view'],
         // Central de Acessos (A2) — administração de usuários e papéis.
         'usuario' => ['view', 'create', 'edit', 'delete', 'reset'],

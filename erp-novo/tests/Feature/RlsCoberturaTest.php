@@ -205,6 +205,63 @@ class RlsCoberturaTest extends TestCase
     }
 
     /**
+     * D2 (rodada 4): `condicaopagamento_parcelas` tem RLS desde a migration, como
+     * as filhas acima. O único escritor é o ETL como owner — e ele tem de seguir
+     * gravando (filha e pai sem chave de tenant, o estado antes do pós-carga).
+     */
+    public function test_parcelas_da_condicao_de_pagamento_tem_rls_pela_migration(): void
+    {
+        $this->assertSame(1, DB::table('pg_class')->where('relname', 'condicaopagamento_parcelas')
+            ->where('relrowsecurity', true)->where('relforcerowsecurity', true)->count());
+
+        $owner = DB::connection('pgsql_owner');
+        $agora = now();
+        $ids = [];
+        foreach (['A', 'B'] as $lado) {
+            $grupo = $owner->table('grupos')->insertGetId([
+                'descricao' => "RLS parcelas {$lado} ".fake()->uuid(), 'ativo' => true,
+                'created_at' => $agora, 'updated_at' => $agora,
+            ]);
+            $condicao = $owner->table('condicaopagamentos')->insertGetId([
+                'grupo_id' => $grupo, 'descricao' => "30/60 {$lado}", 'a_vista' => false,
+                'created_at' => $agora, 'updated_at' => $agora,
+            ]);
+            // Como o ETL grava: pela conexão de owner, sem chave de tenant.
+            $parcela = $owner->table('condicaopagamento_parcelas')->insertGetId([
+                'condicaopagamento_id' => $condicao, 'dias' => 30, 'percentual_valor' => 50,
+                'created_at' => $agora, 'updated_at' => $agora,
+            ]);
+            $ids[$lado] = ['grupo' => $grupo, 'condicao' => $condicao, 'parcela' => $parcela];
+        }
+
+        DB::select("SELECT set_config('app.grupo_id', ?, false)", [(string) $ids['A']['grupo']]);
+        try {
+            $vistas = DB::table('condicaopagamento_parcelas')
+                ->whereIn('id', [$ids['A']['parcela'], $ids['B']['parcela']])->pluck('id')->all();
+            $this->assertSame([$ids['A']['parcela']], $vistas);
+            $this->assertSame(0, DB::table('condicaopagamento_parcelas')->where('id', $ids['B']['parcela'])->update(['dias' => 99]));
+            $this->assertSame(0, DB::table('condicaopagamento_parcelas')->where('id', $ids['B']['parcela'])->delete());
+
+            DB::statement('SAVEPOINT parcela_alheia');
+            $negou = false;
+            try {
+                DB::table('condicaopagamento_parcelas')->insert([
+                    'condicaopagamento_id' => $ids['B']['condicao'], 'dias' => 60, 'percentual_valor' => 50,
+                    'created_at' => $agora, 'updated_at' => $agora,
+                ]);
+            } catch (QueryException) {
+                $negou = true;
+            }
+            DB::statement('ROLLBACK TO SAVEPOINT parcela_alheia');
+            $this->assertTrue($negou, 'RLS deveria rejeitar parcela numa condição de outro grupo.');
+        } finally {
+            DB::select("SELECT set_config('app.grupo_id', '', false)");
+        }
+
+        $this->assertSame(30, (int) $owner->table('condicaopagamento_parcelas')->where('id', $ids['B']['parcela'])->value('dias'));
+    }
+
+    /**
      * Para cada tabela escopada (menos allowlist), exige RLS ENABLE + FORCE + policy.
      *
      * @param  list<string>|null  $tabelas  conjunto a verificar (default: todas com a coluna)

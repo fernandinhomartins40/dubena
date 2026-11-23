@@ -92,6 +92,28 @@ class AssinaturaDoTenantSobRlsTest extends TestCase
         $this->assertFalse($licenca->recursoHabilitado('crm', $r['filial']));
     }
 
+    /**
+     * E2 (decisão de 22/11): a porta do só-leitura depende de ENXERGAR a
+     * cancelada. Pelo runtime ela é invisível — se o estado fosse lido por ele,
+     * a cancelada voltaria a gravar sem erro nenhum.
+     */
+    public function test_cancelada_deixa_a_filial_so_leitura_sob_rls(): void
+    {
+        $r = $this->rede();
+        $cancelada = $this->inserir('assinaturas', [
+            'empresa_id' => $r['matriz'], 'tenant_account_id' => $r['tenant'], 'plano_id' => $r['plano'],
+            'status' => 'cancelada', 'inicio' => now()->subMonth()->toDateString(), 'fim' => now()->subDay()->toDateString(),
+        ]);
+        $this->assertSame(0, DB::table('assinaturas')->where('id', $cancelada)->count());
+
+        $licenca = app(LicencaService::class);
+        $licenca->invalidar();
+        $this->assertTrue($licenca->nucleoSomenteLeitura($r['filial']), 'a filial herda o só-leitura do tenant');
+        $this->assertSame('assinatura_cancelada', $licenca->bloqueio(null, $r['filial'])['motivo']);
+        // E a nota iniciada continua: o plano contratado (com nfce) segue visível.
+        $this->assertContains('nfce', $licenca->estado($r['filial'])['plano_recursos']);
+    }
+
     /** Aceite P2-A-05 no banco: o job do console enxerga e vence o trial de ontem. */
     public function test_job_diario_vence_trial_sob_rls(): void
     {

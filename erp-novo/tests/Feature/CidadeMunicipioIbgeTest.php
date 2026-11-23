@@ -150,18 +150,25 @@ class CidadeMunicipioIbgeTest extends TestCase
      * ate agora sem conferencia nenhuma. O codigo errado aqui nao vai direto
      * para a nota, mas e o que liga esta cidade ao municipio real — um vinculo
      * errado propaga para tudo que consultar por ele.
+     *
+     * Desde 22/11 a única porta de escrita é a da plataforma.
      */
     public function test_cidade_de_plataforma_tambem_confere_o_codigo(): void
     {
-        [, $user] = $this->cenario();
         $this->municipio(4109401, 'Guarapuava', 'PR');
+        $token = \App\Models\Saas\PlatformAdmin::factory()->create()->createToken('teste')->plainTextToken;
 
-        $this->actingAs($user, 'sanctum')
-            ->postJson('/api/admin/cidades', [
-                'nome' => 'Inventada', 'uf' => 'PR', 'cod_ibge' => 9999999,
-            ])
+        $this->withToken($token)
+            ->postJson('/api/superadmin/cidades', ['nome' => 'Inventada', 'uf' => 'PR', 'cod_ibge' => 9999999])
             ->assertStatus(422)
             ->assertJsonValidationErrors('cod_ibge');
+        $this->withToken($token)
+            ->postJson('/api/superadmin/cidades', ['nome' => 'Guarapuava', 'uf' => 'SC', 'cod_ibge' => 4109401])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('uf');
+        $this->withToken($token)
+            ->postJson('/api/superadmin/cidades', ['nome' => 'Guarapuava', 'uf' => 'PR', 'cod_ibge' => 4109401])
+            ->assertCreated();
     }
 
     /** A conferência vale também na edição — senão bastaria criar e editar. */

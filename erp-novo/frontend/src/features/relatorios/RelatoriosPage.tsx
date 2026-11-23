@@ -5,14 +5,17 @@ import {
   Button, Card, CardContent, PageHeader, Input, Field, EmptyState, AsyncState,
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem, toast,
 } from '@/components/ui'
-import { RELATORIOS, useRelatorio, baixarRelatorio, type RelatorioDef } from './api'
+import { relatoriosVisiveis, useRelatorio, baixarRelatorio, type RelatorioDef } from './api'
 import { periodos } from './periodos'
+import { useAuth } from '@/lib/auth'
 
 const localDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const hoje = localDate(new Date())
 const inicioMes = localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 
 export function RelatoriosPage() {
+  const { can } = useAuth()
+  const RELATORIOS = relatoriosVisiveis(can)
   const [sel, setSel] = useState<RelatorioDef>(RELATORIOS[0])
   const [inicio, setInicio] = useState(inicioMes)
   const [fim, setFim] = useState(hoje)

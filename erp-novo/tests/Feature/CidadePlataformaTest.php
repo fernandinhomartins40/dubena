@@ -91,12 +91,53 @@ class CidadePlataformaTest extends TestCase
         $resp->assertJsonPath('data.0.cidade.uf', 'PR');
     }
 
-    public function test_admin_cria_cidade_e_vincula_a_empresa(): void
+    /**
+     * Decisão de 22/11: o catálogo é global e só a plataforma o edita. A
+     * revenda lê e escolhe as cidades que atende — nada mais.
+     */
+    public function test_revenda_le_o_catalogo_mas_nao_cria_edita_nem_apaga_cidade(): void
     {
-        // Cria cidade pelo admin.
-        $cidadeId = $this->actingAs($this->user, 'sanctum')->postJson('/api/admin/cidades', [
-            'nome' => 'Guarapuava', 'uf' => 'PR', 'centro_lat' => -25.39, 'centro_lng' => -51.46,
-        ])->assertCreated()->json('data.id');
+        $cidade = $this->cidade('Guarapuava', 'PR', -25.39, -51.46);
+        $painel = $this->actingAs($this->user, 'sanctum');
+
+        $painel->getJson('/api/admin/cidades')->assertOk()->assertJsonFragment(['nome' => 'Guarapuava']);
+
+        $this->assertContains($painel->postJson('/api/admin/cidades', ['nome' => 'Inventada', 'uf' => 'PR'])->status(), [403, 404, 405]);
+        $this->assertContains($painel->putJson("/api/admin/cidades/{$cidade->id}", ['nome' => 'Outra', 'uf' => 'PR'])->status(), [403, 404, 405]);
+        $this->assertContains($painel->deleteJson("/api/admin/cidades/{$cidade->id}")->status(), [403, 404, 405]);
+
+        $this->assertSame('Guarapuava', $cidade->refresh()->nome);
+        $this->assertSame(0, CidadePlataforma::query()->where('nome', 'Inventada')->count());
+    }
+
+    /** A permissão de escrita sumiu do catálogo: nenhum papel pode recebê-la pelo painel. */
+    public function test_catalogo_de_permissoes_so_tem_leitura_de_cidade(): void
+    {
+        $cidade = array_values(array_filter(
+            \App\Domain\Shared\PermissaoCatalogo::chaves(), fn (string $c) => str_starts_with($c, 'cidade.')));
+
+        $this->assertSame(['cidade.view'], $cidade);
+    }
+
+    /** A chave que já existia no banco sai dos papéis — senão o provisionamento a reconcederia. */
+    public function test_migration_tira_a_escrita_de_cidade_dos_papeis_e_mantem_a_leitura(): void
+    {
+        $papel = \App\Models\Role::query()->create(['grupo_id' => $this->empresa->grupo_id, 'nome' => 'Admin E2']);
+        $ids = [];
+        foreach (['cidade.view', 'cidade.create', 'cidade.edit', 'cidade.delete'] as $chave) {
+            $ids[$chave] = \App\Models\Permission::query()->firstOrCreate(['chave' => $chave], ['descricao' => $chave])->id;
+        }
+        $papel->permissions()->sync(array_values($ids));
+
+        (require database_path('migrations/2026_11_22_0e2100_cidade_editada_so_pela_plataforma.php'))->up();
+
+        $this->assertSame([$ids['cidade.view']], $papel->permissions()->pluck('permissions.id')->all());
+        $this->assertSame(['cidade.view'], \App\Models\Permission::query()->where('chave', 'like', 'cidade.%')->pluck('chave')->all());
+    }
+
+    public function test_admin_vincula_a_empresa_a_cidade_do_catalogo(): void
+    {
+        $cidadeId = $this->cidade('Guarapuava', 'PR', -25.39, -51.46)->id;
 
         // Vincula a empresa ativa à cidade.
         $this->actingAs($this->user, 'sanctum')

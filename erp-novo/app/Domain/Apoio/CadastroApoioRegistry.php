@@ -33,7 +33,10 @@ use App\Models\Financeiro\CondicaoPagamento;
 class CadastroApoioRegistry
 {
     /**
-     * @var array<string, array{model: class-string<CadastroApoio>, modulo: string, extras: array<string, string>}>
+     * `restritos`: extra => módulo próprio (`<modulo>.view` para ver, `.edit`
+     * para gravar), quando o campo é mais sensível que o cadastro.
+     *
+     * @var array<string, array{model: class-string<CadastroApoio>, modulo: string, extras: array<string, string>, restritos?: array<string, string>}>
      */
     private const TIPOS = [
         // Clientes
@@ -75,7 +78,10 @@ class CadastroApoioRegistry
         'profissoes' => ['model' => Profissao::class, 'modulo' => 'cliente', 'extras' => []],
         'estados-civis' => ['model' => EstadoCivil::class, 'modulo' => 'cliente', 'extras' => []],
         // RH (F04) — referenciados pela SPA (config de colaboradores) e antes ausentes.
-        'cargos' => ['model' => Cargo::class, 'modulo' => 'colaborador', 'extras' => ['salario_base' => 'nullable|numeric|min:0']],
+        // Salário-base é remuneração (decisão 11 do dono): ver/gravar exige
+        // `colaborador.remuneracao.*`, não basta o módulo do cadastro.
+        'cargos' => ['model' => Cargo::class, 'modulo' => 'colaborador', 'extras' => ['salario_base' => 'nullable|numeric|min:0'],
+            'restritos' => ['salario_base' => 'colaborador.remuneracao']],
         'parentescos' => ['model' => Parentesco::class, 'modulo' => 'colaborador', 'extras' => []],
         'tipos-exame' => ['model' => TipoExame::class, 'modulo' => 'colaborador', 'extras' => ['admissional' => 'boolean']],
         // Tipos de documento de VEICULO (T4.5): CRLV, seguro, ANTT. O endpoint
@@ -93,7 +99,7 @@ class CadastroApoioRegistry
         return isset(self::TIPOS[CadastroSlugs::canonico($tipo)]);
     }
 
-    /** @return array{model: class-string<CadastroApoio>, modulo: string, extras: array<string, string>} */
+    /** @return array{model: class-string<CadastroApoio>, modulo: string, extras: array<string, string>, restritos?: array<string, string>} */
     public function config(string $tipo): array
     {
         // Normaliza alias → slug canônico (F00.2) antes de resolver o cadastro,
