@@ -1,0 +1,54 @@
+name: apps-moveis
+
+# Testes e tipos dos dois apps Expo (consumidor e entregador) e do mobile-shared, em PR e em
+# push na main. Só confere: não constrói APK nem publica nada (o build dos apps segue fora do CI).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app-gas-em-casa/**'
+      - 'app-entregador/**'
+      - 'mobile-shared/**'
+      - '.github/workflows/apps-moveis.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'app-gas-em-casa/**'
+      - 'app-entregador/**'
+      - 'mobile-shared/**'
+      - '.github/workflows/apps-moveis.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-moveis-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [app-gas-em-casa, app-entregador]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.2'
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      # --legacy-peer-deps: o lucide-react-native declara peer react <=18 e os apps usam o react do Expo
+      # (mesma resolução do package-lock). --ignore-scripts: nada de postinstall de terceiros no CI.
+      - name: Dependências
+        run: npm ci --no-audit --no-fund --ignore-scripts --legacy-peer-deps
+      - name: Testes (vitest; inclui o mobile-shared pelo alias @shared)
+        run: npx vitest run
+      - name: Tipos
+        run: npx tsc --noEmit
