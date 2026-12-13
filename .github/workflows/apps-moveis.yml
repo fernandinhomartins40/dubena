@@ -50,5 +50,9 @@ jobs:
         run: npm ci --no-audit --no-fund --ignore-scripts --legacy-peer-deps
       - name: Testes (vitest; inclui o mobile-shared pelo alias @shared)
         run: npx vitest run
+      # O mobile-shared não tem node_modules próprio: o axios dele é o do app (peerDependency).
+      # O Metro resolve assim; o tsc precisa do link para achar os tipos.
       - name: Tipos
-        run: npx tsc --noEmit
+        run: |
+          ln -sfn "../${{ matrix.app }}/node_modules" ../mobile-shared/node_modules
+          npx tsc --noEmit
