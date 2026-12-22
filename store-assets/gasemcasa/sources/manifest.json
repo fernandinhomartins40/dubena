@@ -1,0 +1,41 @@
+{
+  "name": "Gás em Casa",
+  "slides": [
+    {
+      "output": "phone-01.png",
+      "raw": "05-inicio-catalogo.png",
+      "title": "Peça gás em poucos toques",
+      "subtitle": "Escolha seu produto no app"
+    },
+    {
+      "output": "phone-02.png",
+      "raw": "02-login-telefone.png",
+      "title": "Entre com seu celular",
+      "subtitle": "Acesso com código por SMS"
+    },
+    {
+      "output": "phone-03.png",
+      "raw": "08-carrinho.png",
+      "title": "Confira seu pedido",
+      "subtitle": "Produtos e pagamento em um lugar"
+    },
+    {
+      "output": "phone-04.png",
+      "raw": "07-entregador-no-mapa.png",
+      "title": "Acompanhe pelo mapa",
+      "subtitle": "Veja o andamento da entrega"
+    },
+    {
+      "output": "phone-05.png",
+      "raw": "09-historico-pedidos.png",
+      "title": "Seus pedidos à mão",
+      "subtitle": "Consulte o histórico e peça novamente"
+    },
+    {
+      "output": "phone-06.png",
+      "raw": "10-revenda-e-ajuda.png",
+      "title": "Sua revenda por perto",
+      "subtitle": "Contato e ajuda quando precisar"
+    }
+  ]
+}

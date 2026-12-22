@@ -1,0 +1,17 @@
+arquivo | dimensão | alfa | KB | OK/FALHA
+--- | --- | --- | --- | ---
+gasemcasa\play\feature-graphic.png | 1024×500 | não | 637.4 | OK
+gasemcasa\play\icon-512.png | 512×512 | sim | 372.2 | OK
+gasemcasa\play\phone-01.png | 1080×1920 | não | 720.5 | OK
+gasemcasa\play\phone-02.png | 1080×1920 | não | 788.7 | OK
+gasemcasa\play\phone-03.png | 1080×1920 | não | 636.4 | OK
+gasemcasa\play\phone-04.png | 1080×1920 | não | 858.8 | OK
+gasemcasa\play\phone-05.png | 1080×1920 | não | 727.2 | OK
+gasemcasa\play\phone-06.png | 1080×1920 | não | 747.4 | OK
+entregador\play\feature-graphic.png | 1024×500 | não | 654.8 | OK
+entregador\play\icon-512.png | 512×512 | sim | 385.9 | OK
+entregador\play\phone-01.png | 1080×1920 | não | 679.0 | OK
+entregador\play\phone-02.png | 1080×1920 | não | 638.8 | OK
+entregador\play\phone-03.png | 1080×1920 | não | 686.5 | OK
+entregador\play\phone-04.png | 1080×1920 | não | 721.7 | OK
+entregador\play\phone-05.png | 1080×1920 | não | 578.1 | OK

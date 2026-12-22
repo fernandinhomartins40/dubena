@@ -1,0 +1,35 @@
+{
+  "name": "Gás em Casa Entregador",
+  "slides": [
+    {
+      "output": "phone-01.png",
+      "raw": "02-inicio.png",
+      "title": "Sua jornada em um toque",
+      "subtitle": "Acesse os atalhos da sua rotina"
+    },
+    {
+      "output": "phone-02.png",
+      "raw": "03-iniciar-jornada.png",
+      "title": "Prepare sua jornada",
+      "subtitle": "Confira o veículo antes de sair"
+    },
+    {
+      "output": "phone-03.png",
+      "raw": "04-entregas.png",
+      "title": "Entregas organizadas em fila",
+      "subtitle": "Consulte os pedidos disponíveis"
+    },
+    {
+      "output": "phone-04.png",
+      "raw": "05-detalhe-entrega.png",
+      "title": "Detalhes para cada entrega",
+      "subtitle": "Endereço e ações do pedido"
+    },
+    {
+      "output": "phone-05.png",
+      "raw": "01-login.png",
+      "title": "Acesso da equipe",
+      "subtitle": "Entre com sua conta de colaborador"
+    }
+  ]
+}
